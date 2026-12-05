@@ -22,11 +22,20 @@ local ANIMS = {
 	idle  = {frames = {PREFIX .. "idle_1.png", PREFIX .. "idle_2.png"}, times = {0.7, 0.4}},
 	walk  = {frames = {PREFIX .. "walk_1.png", PREFIX .. "walk_2.png"}, times = {0.15, 0.15}, hop = 0.7, fallback = "idle"},
 	run   = {frames = {PREFIX .. "run_left.png", PREFIX .. "left_mid.png", PREFIX .. "mid.png", PREFIX .. "right.png", PREFIX .. "mid.png"}, times = {0.14, 0.12, 0.2, 0.14, 0.2}, fallback = "walk"},
-	jump  = {frames = {PREFIX .. "jump_1.png"}, times = {1}, fallback = "idle"},
+	jump  = {intro = {frames = {PREFIX .. "jumpwind_1.png", PREFIX .. "jumpwind_2.png"}, times = {0.08, 0.08}},
+			 frames = {PREFIX .. "jump_1.png", PREFIX .. "jump_2.png"}, times = {0.12, 0.12}, fallback = "idle"},
 	fall  = {frames = {PREFIX .. "fall_1.png"}, times = {1}, fallback = "idle"},
 	climb = {frames = {PREFIX .. "climb_1.png", PREFIX .. "climb_2.png"}, times = {0.2, 0.2}, fallback = "idle"},
 	swim  = {frames = {PREFIX .. "swim_1.png", PREFIX .. "swim_2.png"},   times = {0.25, 0.25}, fallback = "idle"},
 }
+
+-- every file an animation uses (intro first)
+local function allFrames(a)
+	local list = {}
+	if a.intro then for _, f in ipairs(a.intro.frames) do table.insert(list, f) end end
+	for _, f in ipairs(a.frames) do table.insert(list, f) end
+	return list
+end
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -47,7 +56,7 @@ local function downloadAll()
 	end
 	local seen = {}
 	for _, a in pairs(ANIMS) do
-		for _, f in ipairs(a.frames) do
+		for _, f in ipairs(allFrames(a)) do
 			if not seen[f] then
 				seen[f] = true
 				local path = FOLDER .. "/" .. f
@@ -83,6 +92,16 @@ local function getAnim(name)
 	local a = ANIMS[name]
 	while a do
 		local files, times = {}, {}
+		if a.intro then
+			for i, f in ipairs(a.intro.frames) do
+				local id = loadAsset(f)
+				if id then
+					table.insert(files, id)
+					table.insert(times, a.intro.times[i] or 0.1)
+				end
+			end
+		end
+		local loopStart = #files + 1
 		for i, f in ipairs(a.frames) do
 			local id = loadAsset(f)
 			if id then
@@ -90,8 +109,8 @@ local function getAnim(name)
 				table.insert(times, a.times[i] or 0.2)
 			end
 		end
-		if #files > 0 then
-			return {files = files, times = times, hop = a.hop}, name
+		if #files >= loopStart then
+			return {files = files, times = times, hop = a.hop, loopStart = loopStart}, name
 		end
 		name = a.fallback
 		a = name and ANIMS[name]
@@ -162,7 +181,7 @@ local function start()
 	-- visible (no image swapping = no blank flashing)
 	local labels = {}
 	for _, an in pairs(ANIMS) do
-		for _, f in ipairs(an.frames) do
+		for _, f in ipairs(allFrames(an)) do
 			local id = loadAsset(f)
 			if id and not labels[id] then
 				local il = Instance.new("ImageLabel")
@@ -211,10 +230,11 @@ local function start()
 
 		-- advance frames
 		timer += dt
-		if idx > #anim.files then idx = 1 end
+		if idx > #anim.files then idx = anim.loopStart end
 		if timer >= anim.times[idx] then
 			timer = 0
-			idx = idx % #anim.files + 1
+			idx += 1
+			if idx > #anim.files then idx = anim.loopStart end
 		end
 
 		-- facing (left/right relative to camera)
