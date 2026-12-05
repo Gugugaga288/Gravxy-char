@@ -21,7 +21,7 @@ local FLIP     = true      -- mirror image when moving left (set false if it loo
 local ANIMS = {
 	idle  = {frames = {PREFIX .. "idle_1.png", PREFIX .. "idle_2.png"}, times = {0.7, 0.4}},
 	walk  = {frames = {PREFIX .. "walk_1.png", PREFIX .. "walk_2.png"}, times = {0.15, 0.15}, hop = 0.7, fallback = "idle"},
-	run   = {frames = {PREFIX .. "run_left.png", PREFIX .. "mid.png", PREFIX .. "right.png", PREFIX .. "mid.png"}, times = {0.1, 0.16, 0.1, 0.16}, fallback = "walk"},
+	run   = {frames = {PREFIX .. "run_left.png", PREFIX .. "mid.png", PREFIX .. "right.png", PREFIX .. "mid.png"}, times = {0.14, 0.2, 0.14, 0.2}, fallback = "walk"},
 	jump  = {frames = {PREFIX .. "jump_1.png"}, times = {1}, fallback = "idle"},
 	fall  = {frames = {PREFIX .. "fall_1.png"}, times = {1}, fallback = "idle"},
 	climb = {frames = {PREFIX .. "climb_1.png", PREFIX .. "climb_2.png"}, times = {0.2, 0.2}, fallback = "idle"},
@@ -102,7 +102,7 @@ end
 local enabled = false
 local conns = {}
 local original = {}
-local gui, img, sprite
+local gui, sprite
 local facing = 1
 local setStatus = function() end
 
@@ -158,27 +158,26 @@ local function start()
 	sprite.StudsOffset = Vector3.new(0, centerY, 0)
 	sprite.Parent = root
 
-	img = Instance.new("ImageLabel")
-	img.BackgroundTransparency = 1
-	img.Size = UDim2.fromScale(1, 1)
-	img.Parent = sprite
-
-	-- preload every image so frames don't flash blank when they first appear
-	task.spawn(function()
-		local list = {}
-		for _, a in pairs(ANIMS) do
-			for _, f in ipairs(a.frames) do
-				local id = loadAsset(f)
-				if id then
-					local il = Instance.new("ImageLabel")
-					il.Image = id
-					table.insert(list, il)
-				end
+	-- one image label per frame, all loaded at once; we only change which one is
+	-- visible (no image swapping = no blank flashing)
+	local labels = {}
+	for _, an in pairs(ANIMS) do
+		for _, f in ipairs(an.frames) do
+			local id = loadAsset(f)
+			if id and not labels[id] then
+				local il = Instance.new("ImageLabel")
+				il.BackgroundTransparency = 1
+				il.Size = UDim2.fromScale(1, 1)
+				il.Image = id
+				il.ImageTransparency = 1
+				il.ImageRectOffset = Vector2.new(0, 0)
+				il.ImageRectSize = Vector2.new(IMG_SIZE, IMG_SIZE)
+				il.Parent = sprite
+				labels[id] = il
 			end
 		end
-		pcall(function() game:GetService("ContentProvider"):PreloadAsync(list) end)
-		for _, il in ipairs(list) do il:Destroy() end
-	end)
+	end
+	local shown = nil
 
 	local cur, idx, timer = nil, 1, 0
 	local cam = workspace.CurrentCamera
@@ -222,13 +221,18 @@ local function start()
 		local d = hum.MoveDirection:Dot(cam.CFrame.RightVector)
 		if d > 0.2 then facing = 1 elseif d < -0.2 then facing = -1 end
 
-		img.Image = anim.files[idx]
-		if FLIP and facing == -1 then
-			img.ImageRectOffset = Vector2.new(IMG_SIZE, 0)
-			img.ImageRectSize = Vector2.new(-IMG_SIZE, IMG_SIZE)
-		else
-			img.ImageRectOffset = Vector2.new(0, 0)
-			img.ImageRectSize = Vector2.new(IMG_SIZE, IMG_SIZE)
+		local nextLabel = labels[anim.files[idx]]
+		if nextLabel then
+			if shown and shown ~= nextLabel then shown.ImageTransparency = 1 end
+			nextLabel.ImageTransparency = 0
+			shown = nextLabel
+			if FLIP and facing == -1 then
+				nextLabel.ImageRectOffset = Vector2.new(IMG_SIZE, 0)
+				nextLabel.ImageRectSize = Vector2.new(-IMG_SIZE, IMG_SIZE)
+			else
+				nextLabel.ImageRectOffset = Vector2.new(0, 0)
+				nextLabel.ImageRectSize = Vector2.new(IMG_SIZE, IMG_SIZE)
+			end
 		end
 
 		-- hop while walking/running
