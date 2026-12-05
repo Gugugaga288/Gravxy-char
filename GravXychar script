@@ -13,6 +13,7 @@ local VERSION  = 1         -- raise this number when you change the art so every
 local IMG_SIZE = 1024      -- your canvas size in px
 local SIZE     = 6         -- how big the sprite is in studs
 local FEET_PAD = 60 / 1024 -- your feet line (60px from bottom)
+local RUN_SPEED = 12      -- speed (WalkSpeed) above this uses the run frames
 local FLIP     = true      -- mirror image when moving left (set false if it looks wrong)
 
 -- Each animation: list of files + how long each frame lasts (seconds)
@@ -20,7 +21,7 @@ local FLIP     = true      -- mirror image when moving left (set false if it loo
 local ANIMS = {
 	idle  = {frames = {PREFIX .. "idle_1.png", PREFIX .. "idle_2.png"}, times = {0.7, 0.4}},
 	walk  = {frames = {PREFIX .. "walk_1.png", PREFIX .. "walk_2.png"}, times = {0.15, 0.15}, hop = 0.7, fallback = "idle"},
-	run   = {frames = {PREFIX .. "run_1.png", PREFIX .. "run_2.png"},   times = {0.1, 0.1},   hop = 0.9, fallback = "walk"},
+	run   = {frames = {PREFIX .. "run_left.png", PREFIX .. "mid.png", PREFIX .. "right.png", PREFIX .. "mid.png"}, times = {0.1, 0.1, 0.1, 0.1}, hop = 0.9, fallback = "walk"},
 	jump  = {frames = {PREFIX .. "jump_1.png"}, times = {1}, fallback = "idle"},
 	fall  = {frames = {PREFIX .. "fall_1.png"}, times = {1}, fallback = "idle"},
 	climb = {frames = {PREFIX .. "climb_1.png", PREFIX .. "climb_2.png"}, times = {0.2, 0.2}, fallback = "idle"},
@@ -179,7 +180,7 @@ local function start()
 		elseif st == Enum.HumanoidStateType.Freefall then
 			name = (vel.Y > 0) and "jump" or "fall"
 		elseif hum.MoveDirection.Magnitude > 0 and flat > 1 then
-			name = (flat > 20) and "run" or "walk"
+			name = (flat > RUN_SPEED) and "run" or "walk"
 		end
 
 		if name ~= cur then
