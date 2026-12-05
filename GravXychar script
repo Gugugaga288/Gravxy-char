@@ -1,0 +1,261 @@
+--[[ PAPER CHARACTER (client sided)
+Put your PNGs in the executor's workspace folder:  PaperChar/
+  idle_1.png, idle_2.png   (add more later, see ANIMS below)
+Tap the small "Paper" button on screen to turn it on/off.
+]]
+
+local FOLDER   = "PaperChar"
+-- Direct link to the folder holding your PNGs (must end with /). Example for GitHub:
+-- https://raw.githubusercontent.com/YOURNAME/YOURREPO/main/PaperChar/
+local BASE_URL = "https://raw.githubusercontent.com/Gugugaga288/Gravxy-char/main/"
+local PREFIX   = "gravXy_" -- start of your file names (capitals matter!)
+local VERSION  = 1         -- raise this number when you change the art so everyone re-downloads
+local IMG_SIZE = 1024      -- your canvas size in px
+local SIZE     = 6         -- how big the sprite is in studs
+local FEET_PAD = 60 / 1024 -- your feet line (60px from bottom)
+local FLIP     = true      -- mirror image when moving left (set false if it looks wrong)
+
+-- Each animation: list of files + how long each frame lasts (seconds)
+-- Missing files are skipped, missing animations fall back to walk/idle.
+local ANIMS = {
+	idle  = {frames = {PREFIX .. "idle_1.png", PREFIX .. "idle_2.png"}, times = {0.7, 0.4}},
+	walk  = {frames = {PREFIX .. "walk_1.png", PREFIX .. "walk_2.png"}, times = {0.15, 0.15}, hop = 0.7, fallback = "idle"},
+	run   = {frames = {PREFIX .. "run_1.png", PREFIX .. "run_2.png"},   times = {0.1, 0.1},   hop = 0.9, fallback = "walk"},
+	jump  = {frames = {PREFIX .. "jump_1.png"}, times = {1}, fallback = "idle"},
+	fall  = {frames = {PREFIX .. "fall_1.png"}, times = {1}, fallback = "idle"},
+	climb = {frames = {PREFIX .. "climb_1.png", PREFIX .. "climb_2.png"}, times = {0.2, 0.2}, fallback = "idle"},
+	swim  = {frames = {PREFIX .. "swim_1.png", PREFIX .. "swim_2.png"},   times = {0.25, 0.25}, fallback = "idle"},
+}
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local lp = Players.LocalPlayer
+
+-- cleanup if you run the script twice
+if getgenv and getgenv().PaperCharCleanup then
+	pcall(getgenv().PaperCharCleanup)
+end
+
+-- download images the first time (cached in workspace after that)
+local function downloadAll()
+	if not isfolder(FOLDER) then makefolder(FOLDER) end
+	local vpath = FOLDER .. "/version.txt"
+	local force = true
+	if isfile(vpath) then
+		force = (readfile(vpath) ~= tostring(VERSION))
+	end
+	local seen = {}
+	for _, a in pairs(ANIMS) do
+		for _, f in ipairs(a.frames) do
+			if not seen[f] then
+				seen[f] = true
+				local path = FOLDER .. "/" .. f
+				if force or not isfile(path) then
+					local ok, data = pcall(function() return game:HttpGet(BASE_URL .. f) end)
+					-- skip failed downloads / 404 pages (real PNGs start with "PNG")
+					if ok and type(data) == "string" and data:sub(2, 4) == "PNG" then
+						writefile(path, data)
+					end
+				end
+			end
+		end
+	end
+	writefile(vpath, tostring(VERSION))
+end
+pcall(downloadAll)
+
+-- load images
+local assets = {}
+local function loadAsset(name)
+	if assets[name] ~= nil then return assets[name] end
+	local path = FOLDER .. "/" .. name
+	local ok, res = pcall(function()
+		if isfile(path) then return getcustomasset(path) end
+	end)
+	assets[name] = (ok and res) or false
+	return assets[name]
+end
+
+local function getAnim(name)
+	local a = ANIMS[name]
+	while a do
+		local files, times = {}, {}
+		for i, f in ipairs(a.frames) do
+			local id = loadAsset(f)
+			if id then
+				table.insert(files, id)
+				table.insert(times, a.times[i] or 0.2)
+			end
+		end
+		if #files > 0 then
+			return {files = files, times = times, hop = a.hop}, name
+		end
+		name = a.fallback
+		a = name and ANIMS[name]
+	end
+end
+
+-- state
+local enabled = false
+local conns = {}
+local original = {}
+local gui, img, sprite
+local facing = 1
+
+local function hidePart(d)
+	if d:IsA("BasePart") or d:IsA("Decal") or d:IsA("Texture") then
+		if original[d] == nil then original[d] = d.Transparency end
+		d.Transparency = 1
+	end
+end
+
+local function hideChar(char)
+	for _, d in ipairs(char:GetDescendants()) do hidePart(d) end
+	table.insert(conns, char.DescendantAdded:Connect(function(d)
+		task.defer(hidePart, d)
+	end))
+end
+
+local function showChar()
+	for d, t in pairs(original) do
+		if d.Parent then d.Transparency = t end
+	end
+	original = {}
+end
+
+local function stop()
+	enabled = false
+	for _, c in ipairs(conns) do c:Disconnect() end
+	conns = {}
+	if sprite then sprite:Destroy() sprite = nil end
+	showChar()
+end
+
+local function start()
+	local char = lp.Character
+	if not char then return end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local root = char:FindFirstChild("HumanoidRootPart")
+	if not hum or not root then return end
+
+	enabled = true
+	hideChar(char)
+
+	local ground = (hum.RigType == Enum.HumanoidRigType.R6) and 3 or (hum.HipHeight + root.Size.Y / 2)
+	local centerY = -ground + SIZE / 2 - SIZE * FEET_PAD
+
+	sprite = Instance.new("BillboardGui")
+	sprite.Name = "PaperSprite"
+	sprite.Adornee = root
+	sprite.Size = UDim2.new(SIZE, 0, SIZE, 0)
+	sprite.AlwaysOnTop = false
+	sprite.LightInfluence = 0
+	sprite.ResetOnSpawn = false
+	sprite.StudsOffset = Vector3.new(0, centerY, 0)
+	sprite.Parent = root
+
+	img = Instance.new("ImageLabel")
+	img.BackgroundTransparency = 1
+	img.Size = UDim2.fromScale(1, 1)
+	img.Parent = sprite
+
+	local cur, idx, timer = nil, 1, 0
+	local cam = workspace.CurrentCamera
+
+	table.insert(conns, RunService.RenderStepped:Connect(function(dt)
+		if not enabled or not root.Parent then return end
+
+		-- pick state
+		local st = hum:GetState()
+		local vel = root.AssemblyLinearVelocity
+		local flat = Vector3.new(vel.X, 0, vel.Z).Magnitude
+		local name = "idle"
+		if st == Enum.HumanoidStateType.Climbing then
+			name = "climb"
+		elseif st == Enum.HumanoidStateType.Swimming then
+			name = "swim"
+		elseif st == Enum.HumanoidStateType.Jumping then
+			name = "jump"
+		elseif st == Enum.HumanoidStateType.Freefall then
+			name = (vel.Y > 0) and "jump" or "fall"
+		elseif hum.MoveDirection.Magnitude > 0 and flat > 1 then
+			name = (flat > 20) and "run" or "walk"
+		end
+
+		if name ~= cur then
+			cur, idx, timer = name, 1, 0
+		end
+		local anim = getAnim(cur)
+		if not anim then return end
+
+		-- advance frames
+		timer += dt
+		if idx > #anim.files then idx = 1 end
+		if timer >= anim.times[idx] then
+			timer = 0
+			idx = idx % #anim.files + 1
+		end
+
+		-- facing (left/right relative to camera)
+		local d = hum.MoveDirection:Dot(cam.CFrame.RightVector)
+		if d > 0.2 then facing = 1 elseif d < -0.2 then facing = -1 end
+
+		img.Image = anim.files[idx]
+		if FLIP and facing == -1 then
+			img.ImageRectOffset = Vector2.new(IMG_SIZE, 0)
+			img.ImageRectSize = Vector2.new(-IMG_SIZE, IMG_SIZE)
+		else
+			img.ImageRectOffset = Vector2.new(0, 0)
+			img.ImageRectSize = Vector2.new(IMG_SIZE, IMG_SIZE)
+		end
+
+		-- hop while walking/running
+		local hop = 0
+		if anim.hop then
+			hop = math.abs(math.sin(os.clock() * 10)) * anim.hop
+		end
+		sprite.StudsOffset = Vector3.new(0, centerY + hop, 0)
+	end))
+end
+
+-- re-apply on respawn
+local charConn = lp.CharacterAdded:Connect(function()
+	if enabled then
+		stop()
+		task.wait(0.5)
+		start()
+	end
+end)
+
+-- toggle button
+local holder = (gethui and gethui()) or game:GetService("CoreGui")
+local sg = Instance.new("ScreenGui")
+sg.Name = "PaperCharToggle"
+sg.ResetOnSpawn = false
+sg.Parent = holder
+
+local btn = Instance.new("TextButton")
+btn.Size = UDim2.fromOffset(80, 36)
+btn.Position = UDim2.new(0, 10, 0.5, 0)
+btn.Text = "Paper: OFF"
+btn.TextSize = 14
+btn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+btn.TextColor3 = Color3.new(1, 1, 1)
+btn.Parent = sg
+btn.MouseButton1Click:Connect(function()
+	if enabled then
+		stop()
+		btn.Text = "Paper: OFF"
+	else
+		start()
+		btn.Text = "Paper: ON"
+	end
+end)
+
+if getgenv then
+	getgenv().PaperCharCleanup = function()
+		stop()
+		charConn:Disconnect()
+		sg:Destroy()
+	end
+end
