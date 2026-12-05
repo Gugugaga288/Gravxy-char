@@ -9,6 +9,7 @@ local FOLDER   = "PaperChar"
 -- https://raw.githubusercontent.com/YOURNAME/YOURREPO/main/PaperChar/
 local BASE_URL = "https://raw.githubusercontent.com/Gugugaga288/Gravxy-char/main/"
 local PREFIX   = "gravXy_" -- start of your file names (capitals matter!)
+local TYPO     = "gavXy_"   -- two of your files on GitHub are named gavXy_ (missing the r)
 local VERSION  = 4         -- raise this number when you change the art so everyone re-downloads
 local IMG_SIZE = 1024      -- your canvas size in px
 local SIZE     = 6         -- how big the sprite is in studs
@@ -21,9 +22,9 @@ local FLIP     = true      -- mirror image when moving left (set false if it loo
 local ANIMS = {
 	idle  = {frames = {PREFIX .. "idle_1.png", PREFIX .. "idle_2.png"}, times = {0.7, 0.4}},
 	walk  = {frames = {PREFIX .. "walk_1.png", PREFIX .. "walk_2.png"}, times = {0.15, 0.15}, hop = 0.7, fallback = "idle"},
-	run   = {frames = {PREFIX .. "run_left.png", PREFIX .. "left_mid.png", PREFIX .. "mid.png", PREFIX .. "right.png", PREFIX .. "mid.png"}, times = {0.14, 0.12, 0.2, 0.14, 0.2}, fallback = "walk"},
-	jump  = {intro = {frames = {PREFIX .. "jumpwind_1.png", PREFIX .. "jumpwind_2.png"}, times = {0.08, 0.08}},
-			 frames = {PREFIX .. "jump_1.png", PREFIX .. "jump_2.png"}, times = {0.12, 0.12}, fallback = "idle"},
+	run   = {frames = {PREFIX .. "run_left.png", TYPO .. "left_mid.png", PREFIX .. "mid.png", PREFIX .. "right.png", PREFIX .. "mid.png"}, times = {0.14, 0.12, 0.2, 0.14, 0.2}, fallback = "walk"},
+	jump  = {intro = {frames = {TYPO .. "jumpwind_1.png", PREFIX .. "jumpwind_2.png"}, times = {0.08, 0.08}},
+			 frames = {PREFIX .. "jump1.png", PREFIX .. "jump2.png"}, times = {0.12, 0.12}, fallback = "idle"},
 	fall  = {frames = {PREFIX .. "fall_1.png"}, times = {1}, fallback = "idle"},
 	climb = {frames = {PREFIX .. "climb_1.png", PREFIX .. "climb_2.png"}, times = {0.2, 0.2}, fallback = "idle"},
 	swim  = {frames = {PREFIX .. "swim_1.png", PREFIX .. "swim_2.png"},   times = {0.25, 0.25}, fallback = "idle"},
