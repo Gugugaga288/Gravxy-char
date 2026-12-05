@@ -9,7 +9,7 @@ local FOLDER   = "PaperChar"
 -- https://raw.githubusercontent.com/YOURNAME/YOURREPO/main/PaperChar/
 local BASE_URL = "https://raw.githubusercontent.com/Gugugaga288/Gravxy-char/main/"
 local PREFIX   = "gravXy_" -- start of your file names (capitals matter!)
-local VERSION  = 2         -- raise this number when you change the art so everyone re-downloads
+local VERSION  = 3         -- raise this number when you change the art so everyone re-downloads
 local IMG_SIZE = 1024      -- your canvas size in px
 local SIZE     = 6         -- how big the sprite is in studs
 local FEET_PAD = 60 / 1024 -- your feet line (60px from bottom)
