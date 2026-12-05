@@ -9,7 +9,7 @@ local FOLDER   = "PaperChar"
 -- https://raw.githubusercontent.com/YOURNAME/YOURREPO/main/PaperChar/
 local BASE_URL = "https://raw.githubusercontent.com/Gugugaga288/Gravxy-char/main/"
 local PREFIX   = "gravXy_" -- start of your file names (capitals matter!)
-local VERSION  = 3         -- raise this number when you change the art so everyone re-downloads
+local VERSION  = 4         -- raise this number when you change the art so everyone re-downloads
 local IMG_SIZE = 1024      -- your canvas size in px
 local SIZE     = 6         -- how big the sprite is in studs
 local FEET_PAD = 60 / 1024 -- your feet line (60px from bottom)
@@ -115,6 +115,24 @@ local function getAnim(name)
 		name = a.fallback
 		a = name and ANIMS[name]
 	end
+end
+
+-- which files could not be found (shown on screen under the button)
+local missing = {}
+do
+	local seenM = {}
+	for _, a in pairs(ANIMS) do
+		for _, f in ipairs(allFrames(a)) do
+			if not seenM[f] then
+				seenM[f] = true
+				if not loadAsset(f) then
+					table.insert(missing, (f:gsub("%.png$", "")))
+				end
+			end
+		end
+	end
+	table.sort(missing)
+	if #missing > 0 then warn("[Paper] missing files: " .. table.concat(missing, ", ")) end
 end
 
 -- state
@@ -298,6 +316,18 @@ status.TextSize = 12
 status.TextXAlignment = Enum.TextXAlignment.Left
 status.Text = ""
 status.Parent = sg
+local missingLabel = Instance.new("TextLabel")
+missingLabel.Size = UDim2.fromOffset(190, 90)
+missingLabel.Position = UDim2.new(0, 10, 0.5, 62)
+missingLabel.BackgroundTransparency = 1
+missingLabel.TextColor3 = Color3.fromRGB(255, 200, 80)
+missingLabel.TextStrokeTransparency = 0
+missingLabel.TextSize = 11
+missingLabel.TextWrapped = true
+missingLabel.TextXAlignment = Enum.TextXAlignment.Left
+missingLabel.TextYAlignment = Enum.TextYAlignment.Top
+missingLabel.Text = (#missing > 0) and ("Not found: " .. table.concat(missing, ", ")) or "All images found"
+missingLabel.Parent = sg
 local lastStatus = ""
 setStatus = function(t)
 	if t ~= lastStatus then
