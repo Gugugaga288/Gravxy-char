@@ -13,7 +13,7 @@ local VERSION  = 1         -- raise this number when you change the art so every
 local IMG_SIZE = 1024      -- your canvas size in px
 local SIZE     = 6         -- how big the sprite is in studs
 local FEET_PAD = 60 / 1024 -- your feet line (60px from bottom)
-local RUN_SPEED = 12      -- speed (WalkSpeed) above this uses the run frames
+local RUN_SPEED = 10      -- speed (WalkSpeed) above this uses the run frames
 local FLIP     = true      -- mirror image when moving left (set false if it looks wrong)
 
 -- Each animation: list of files + how long each frame lasts (seconds)
