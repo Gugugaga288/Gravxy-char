@@ -21,7 +21,7 @@ local FLIP     = true      -- mirror image when moving left (set false if it loo
 local ANIMS = {
 	idle  = {frames = {PREFIX .. "idle_1.png", PREFIX .. "idle_2.png"}, times = {0.7, 0.4}},
 	walk  = {frames = {PREFIX .. "walk_1.png", PREFIX .. "walk_2.png"}, times = {0.15, 0.15}, hop = 0.7, fallback = "idle"},
-	run   = {frames = {PREFIX .. "run_left.png", PREFIX .. "mid.png", PREFIX .. "right.png", PREFIX .. "mid.png"}, times = {0.1, 0.1, 0.1, 0.1}, hop = 0.9, fallback = "walk"},
+	run   = {frames = {PREFIX .. "run_left.png", PREFIX .. "mid.png", PREFIX .. "right.png", PREFIX .. "mid.png"}, times = {0.1, 0.16, 0.1, 0.16}, fallback = "walk"},
 	jump  = {frames = {PREFIX .. "jump_1.png"}, times = {1}, fallback = "idle"},
 	fall  = {frames = {PREFIX .. "fall_1.png"}, times = {1}, fallback = "idle"},
 	climb = {frames = {PREFIX .. "climb_1.png", PREFIX .. "climb_2.png"}, times = {0.2, 0.2}, fallback = "idle"},
@@ -162,6 +162,23 @@ local function start()
 	img.BackgroundTransparency = 1
 	img.Size = UDim2.fromScale(1, 1)
 	img.Parent = sprite
+
+	-- preload every image so frames don't flash blank when they first appear
+	task.spawn(function()
+		local list = {}
+		for _, a in pairs(ANIMS) do
+			for _, f in ipairs(a.frames) do
+				local id = loadAsset(f)
+				if id then
+					local il = Instance.new("ImageLabel")
+					il.Image = id
+					table.insert(list, il)
+				end
+			end
+		end
+		pcall(function() game:GetService("ContentProvider"):PreloadAsync(list) end)
+		for _, il in ipairs(list) do il:Destroy() end
+	end)
 
 	local cur, idx, timer = nil, 1, 0
 	local cam = workspace.CurrentCamera
