@@ -9,11 +9,11 @@ local FOLDER   = "PaperChar"
 -- https://raw.githubusercontent.com/YOURNAME/YOURREPO/main/PaperChar/
 local BASE_URL = "https://raw.githubusercontent.com/Gugugaga288/Gravxy-char/main/"
 local PREFIX   = "gravXy_" -- start of your file names (capitals matter!)
-local VERSION  = 1         -- raise this number when you change the art so everyone re-downloads
+local VERSION  = 2         -- raise this number when you change the art so everyone re-downloads
 local IMG_SIZE = 1024      -- your canvas size in px
 local SIZE     = 6         -- how big the sprite is in studs
 local FEET_PAD = 60 / 1024 -- your feet line (60px from bottom)
-local RUN_SPEED = 10      -- speed (WalkSpeed) above this uses the run frames
+local RUN_SPEED = 12      -- speed (WalkSpeed) above this uses the run frames
 local FLIP     = true      -- mirror image when moving left (set false if it looks wrong)
 
 -- Each animation: list of files + how long each frame lasts (seconds)
@@ -56,6 +56,8 @@ local function downloadAll()
 					-- skip failed downloads / 404 pages (real PNGs start with "PNG")
 					if ok and type(data) == "string" and data:sub(2, 4) == "PNG" then
 						writefile(path, data)
+					else
+						warn("[Paper] could not download " .. f)
 					end
 				end
 			end
@@ -102,6 +104,7 @@ local conns = {}
 local original = {}
 local gui, img, sprite
 local facing = 1
+local setStatus = function() end
 
 local function hidePart(d)
 	if d:IsA("BasePart") or d:IsA("Decal") or d:IsA("Texture") then
@@ -186,8 +189,9 @@ local function start()
 		if name ~= cur then
 			cur, idx, timer = name, 1, 0
 		end
-		local anim = getAnim(cur)
+		local anim, used = getAnim(cur)
 		if not anim then return end
+		setStatus(cur .. " > " .. used .. " (" .. #anim.files .. ")")
 
 		-- advance frames
 		timer += dt
@@ -243,9 +247,29 @@ btn.TextSize = 14
 btn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
 btn.TextColor3 = Color3.new(1, 1, 1)
 btn.Parent = sg
+local status = Instance.new("TextLabel")
+status.Size = UDim2.fromOffset(150, 20)
+status.Position = UDim2.new(0, 10, 0.5, 40)
+status.BackgroundTransparency = 1
+status.TextColor3 = Color3.new(1, 1, 1)
+status.TextStrokeTransparency = 0
+status.TextSize = 12
+status.TextXAlignment = Enum.TextXAlignment.Left
+status.Text = ""
+status.Parent = sg
+local lastStatus = ""
+setStatus = function(t)
+	if t ~= lastStatus then
+		lastStatus = t
+		status.Text = t
+	end
+end
+
 btn.MouseButton1Click:Connect(function()
 	if enabled then
 		stop()
+		status.Text = ""
+		lastStatus = ""
 		btn.Text = "Paper: OFF"
 	else
 		start()
