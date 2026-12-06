@@ -65,7 +65,7 @@ local ANIMS = {
 		bounce = {"hi", "mid", "mid", "hi", "mid"},
 	},
 	run_new = {
-		frames = {PREFIX .. "left_2.png", PREFIX .. "mid_2.png", PREFIX .. "right_2.png", PREFIX .. "mid_2.png"},
+		frames = {PREFIX .. "left_2.png", PREFIX .. "mid_2.png", PREFIX .. "right_3.png", PREFIX .. "mid_2.png"},
 		times  = {0.16, 0.2, 0.16, 0.2},
 		bounce = {"hi", "mid", "hi", "mid"},
 	},
