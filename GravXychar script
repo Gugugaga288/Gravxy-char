@@ -1,40 +1,104 @@
 --[[ PAPER CHARACTER (client sided)
-Put your PNGs in the executor's workspace folder:  PaperChar/
-  idle_1.png, idle_2.png   (add more later, see ANIMS below)
 Tap the small "Paper" button on screen to turn it on/off.
+Turn it off and on again to switch the run animation (alternate > old > new).
+Images are downloaded automatically the first time (see BASE_URL below).
 ]]
 
+--========================= TWEAKS (change these) =========================
+-- Arrows on the ground (they show where your real avatar is, since the PNG faces you)
+local SHOW_STAND_ARROW  = true   -- orange arrow: the spot your avatar is standing
+local SHOW_FACING_ARROW = true   -- blue arrow: the direction your avatar is facing
+local ARROW_SIZE        = 2.5    -- size of both arrows (studs)
+local FACING_ARROW_DIST = 2.5    -- how far in front of you the blue arrow sits
+local FACING_ARROW_ROT  = 0      -- if the blue arrow points the wrong way, try 90, 180 or 270
+
+-- Bounce
+local WALK_BOUNCE        = true  -- bounce while walking
+local WALK_BOUNCE_HEIGHT = 0.7
+local RUN_BOUNCE         = true  -- hop on every run frame
+local RUN_BOUNCE_HEIGHT  = 0.8   -- hop height on the left / right frames
+local RUN_BOUNCE_MID     = 0.3   -- hop height on the middle frames (smaller)
+
+-- Run animation the FIRST time you turn Paper on: "old", "new" or "alternate" (old cycle, then new cycle, repeat)
+-- Every time you turn Paper off and on again it moves to the next one so you can compare.
+local RUN_STYLE = "alternate"
+
+-- Other
+local RUN_SPEED = 12      -- moving faster than this uses the run frames
+local SIZE      = 6       -- how big the sprite is in studs
+local FLIP      = true    -- mirror the image when moving left (false if it looks wrong)
+--=========================================================================
+
 local FOLDER   = "PaperChar"
--- Direct link to the folder holding your PNGs (must end with /). Example for GitHub:
--- https://raw.githubusercontent.com/YOURNAME/YOURREPO/main/PaperChar/
+-- Direct link to the folder holding your PNGs (must end with /)
 local BASE_URL = "https://raw.githubusercontent.com/Gugugaga288/Gravxy-char/main/"
 local PREFIX   = "gravXy_" -- start of your file names (capitals matter!)
-local TYPO     = "gavXy_"   -- two of your files on GitHub are named gavXy_ (missing the r)
-local VERSION  = 4         -- raise this number when you change the art so everyone re-downloads
+local TYPO     = "gavXy_"  -- two of your files on GitHub are named gavXy_ (missing the r)
+local VERSION  = 4         -- raise this number when you change an existing image
 local IMG_SIZE = 1024      -- your canvas size in px
-local SIZE     = 6         -- how big the sprite is in studs
 local FEET_PAD = 60 / 1024 -- your feet line (60px from bottom)
-local RUN_SPEED = 12      -- speed (WalkSpeed) above this uses the run frames
-local FLIP     = true      -- mirror image when moving left (set false if it looks wrong)
 
--- Each animation: list of files + how long each frame lasts (seconds)
+local GUIDE_STAND  = PREFIX .. "guide_down.png"
+local GUIDE_FACING = PREFIX .. "guide_forward.png"
+
+-- Each animation: files + how long each frame lasts (seconds).
 -- Missing files are skipped, missing animations fall back to walk/idle.
+-- bounce: "hi" or "mid" = how high the frame hops (only used for run)
 local ANIMS = {
 	idle  = {frames = {PREFIX .. "idle_1.png", PREFIX .. "idle_2.png"}, times = {0.7, 0.4}},
-	walk  = {frames = {PREFIX .. "walk_1.png", PREFIX .. "walk_2.png"}, times = {0.15, 0.15}, hop = 0.7, fallback = "idle"},
-	run   = {frames = {PREFIX .. "run_left.png", TYPO .. "left_mid.png", PREFIX .. "mid.png", PREFIX .. "right.png", PREFIX .. "mid.png"}, times = {0.14, 0.12, 0.2, 0.14, 0.2}, fallback = "walk"},
+	walk  = {frames = {PREFIX .. "walk_1.png", PREFIX .. "walk_2.png"}, times = {0.15, 0.15}, fallback = "idle"},
 	jump  = {intro = {frames = {TYPO .. "jumpwind_1.png", PREFIX .. "jumpwind_2.png"}, times = {0.08, 0.08}},
-			 frames = {PREFIX .. "jump1.png", PREFIX .. "jump2.png"}, times = {0.12, 0.12}, fallback = "idle"},
+	         frames = {PREFIX .. "jump1.png", PREFIX .. "jump2.png"}, times = {0.12, 0.12}, fallback = "idle"},
 	fall  = {frames = {PREFIX .. "fall1.png", PREFIX .. "fall2.png"}, times = {0.15, 0.15}, fallback = "idle"},
 	climb = {frames = {PREFIX .. "climb_1.png", PREFIX .. "climb_2.png"}, times = {0.2, 0.2}, fallback = "idle"},
-	swim  = {frames = {PREFIX .. "swim_1.png", PREFIX .. "swim_2.png"},   times = {0.25, 0.25}, fallback = "idle"},
+	swim  = {frames = {PREFIX .. "swim_1.png", PREFIX .. "swim_2.png"}, times = {0.25, 0.25}, fallback = "idle"},
+
+	-- the two run cycles (the game picks between them with RUN_STYLE)
+	run_old = {
+		frames = {PREFIX .. "run_left.png", TYPO .. "left_mid.png", PREFIX .. "mid.png", PREFIX .. "right.png", PREFIX .. "mid.png"},
+		times  = {0.16, 0.14, 0.2, 0.16, 0.2},
+		bounce = {"hi", "mid", "mid", "hi", "mid"},
+	},
+	run_new = {
+		frames = {PREFIX .. "left_2.png", PREFIX .. "mid_2.png", PREFIX .. "right_2.png", PREFIX .. "mid_2.png"},
+		times  = {0.16, 0.2, 0.16, 0.2},
+		bounce = {"hi", "mid", "hi", "mid"},
+	},
 }
+
+-- builds ANIMS.run from RUN_STYLE
+local function applyRunStyle()
+	local r = {frames = {}, times = {}, bounce = {}, fallback = "walk"}
+	local function add(src)
+		for i, f in ipairs(src.frames) do
+			table.insert(r.frames, f)
+			table.insert(r.times, src.times[i])
+			table.insert(r.bounce, src.bounce[i])
+		end
+	end
+	if RUN_STYLE ~= "new" then add(ANIMS.run_old) end
+	if RUN_STYLE ~= "old" then add(ANIMS.run_new) end
+	ANIMS.run = r
+end
+applyRunStyle()
 
 -- every file an animation uses (intro first)
 local function allFrames(a)
 	local list = {}
 	if a.intro then for _, f in ipairs(a.intro.frames) do table.insert(list, f) end end
 	for _, f in ipairs(a.frames) do table.insert(list, f) end
+	return list
+end
+
+-- every file the script wants
+local function everyFile()
+	local list, seen = {}, {}
+	local function add(f) if not seen[f] then seen[f] = true table.insert(list, f) end end
+	for _, a in pairs(ANIMS) do
+		for _, f in ipairs(allFrames(a)) do add(f) end
+	end
+	add(GUIDE_STAND)
+	add(GUIDE_FACING)
 	return list
 end
 
@@ -55,21 +119,15 @@ local function downloadAll()
 	if isfile(vpath) then
 		force = (readfile(vpath) ~= tostring(VERSION))
 	end
-	local seen = {}
-	for _, a in pairs(ANIMS) do
-		for _, f in ipairs(allFrames(a)) do
-			if not seen[f] then
-				seen[f] = true
-				local path = FOLDER .. "/" .. f
-				if force or not isfile(path) then
-					local ok, data = pcall(function() return game:HttpGet(BASE_URL .. f) end)
-					-- skip failed downloads / 404 pages (real PNGs start with "PNG")
-					if ok and type(data) == "string" and data:sub(2, 4) == "PNG" then
-						writefile(path, data)
-					else
-						warn("[Paper] could not download " .. f)
-					end
-				end
+	for _, f in ipairs(everyFile()) do
+		local path = FOLDER .. "/" .. f
+		if force or not isfile(path) then
+			local ok, data = pcall(function() return game:HttpGet(BASE_URL .. f) end)
+			-- skip failed downloads / 404 pages (real PNGs start with "PNG")
+			if ok and type(data) == "string" and data:sub(2, 4) == "PNG" then
+				writefile(path, data)
+			else
+				warn("[Paper] could not download " .. f)
 			end
 		end
 	end
@@ -92,7 +150,7 @@ end
 local function getAnim(name)
 	local a = ANIMS[name]
 	while a do
-		local files, times = {}, {}
+		local files, times, bounces = {}, {}, {}
 		if a.intro then
 			for i, f in ipairs(a.intro.frames) do
 				local id = loadAsset(f)
@@ -108,39 +166,32 @@ local function getAnim(name)
 			if id then
 				table.insert(files, id)
 				table.insert(times, a.times[i] or 0.2)
+				if a.bounce then bounces[#files] = a.bounce[i] end
 			end
 		end
 		if #files >= loopStart then
-			return {files = files, times = times, hop = a.hop, loopStart = loopStart}, name
+			return {files = files, times = times, bounce = bounces, loopStart = loopStart}, name
 		end
 		name = a.fallback
 		a = name and ANIMS[name]
 	end
 end
 
--- which files could not be found (shown on screen under the button)
+-- which files could not be found (shown on screen under the buttons)
 local missing = {}
-do
-	local seenM = {}
-	for _, a in pairs(ANIMS) do
-		for _, f in ipairs(allFrames(a)) do
-			if not seenM[f] then
-				seenM[f] = true
-				if not loadAsset(f) then
-					table.insert(missing, (f:gsub("%.png$", "")))
-				end
-			end
-		end
+for _, f in ipairs(everyFile()) do
+	if not loadAsset(f) then
+		table.insert(missing, (f:gsub("%.png$", "")))
 	end
-	table.sort(missing)
-	if #missing > 0 then warn("[Paper] missing files: " .. table.concat(missing, ", ")) end
 end
+table.sort(missing)
+if #missing > 0 then warn("[Paper] missing files: " .. table.concat(missing, ", ")) end
 
 -- state
 local enabled = false
 local conns = {}
 local original = {}
-local gui, sprite
+local sprite, guideFolder
 local facing = 1
 local setStatus = function() end
 
@@ -170,7 +221,37 @@ local function stop()
 	for _, c in ipairs(conns) do c:Disconnect() end
 	conns = {}
 	if sprite then sprite:Destroy() sprite = nil end
+	if guideFolder then guideFolder:Destroy() guideFolder = nil end
 	showChar()
+end
+
+-- a flat arrow lying on the ground (local only)
+local function makeGuide(file, rot)
+	local id = loadAsset(file)
+	if not id then return nil end
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Transparency = 1
+	p.Size = Vector3.new(ARROW_SIZE, 0.05, ARROW_SIZE)
+	p.Parent = guideFolder
+	local sg = Instance.new("SurfaceGui")
+	sg.Face = Enum.NormalId.Top
+	sg.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	sg.CanvasSize = Vector2.new(256, 256)
+	sg.LightInfluence = 0
+	sg.AlwaysOnTop = false
+	sg.Parent = p
+	local il = Instance.new("ImageLabel")
+	il.BackgroundTransparency = 1
+	il.Size = UDim2.fromScale(1, 1)
+	il.Image = id
+	il.Rotation = rot or 0
+	il.Parent = sg
+	return p
 end
 
 local function start()
@@ -195,6 +276,16 @@ local function start()
 	sprite.ResetOnSpawn = false
 	sprite.StudsOffset = Vector3.new(0, centerY, 0)
 	sprite.Parent = root
+
+	-- ground arrows
+	guideFolder = Instance.new("Folder")
+	guideFolder.Name = "PaperGuides"
+	guideFolder.Parent = workspace
+	local standPart = SHOW_STAND_ARROW and makeGuide(GUIDE_STAND, 0) or nil
+	local facingPart = SHOW_FACING_ARROW and makeGuide(GUIDE_FACING, FACING_ARROW_ROT) or nil
+	local rayParams = RaycastParams.new()
+	rayParams.FilterType = Enum.RaycastFilterType.Exclude
+	rayParams.FilterDescendantsInstances = {char, guideFolder}
 
 	-- one image label per frame, all loaded at once; we only change which one is
 	-- visible (no image swapping = no blank flashing)
@@ -274,12 +365,34 @@ local function start()
 			end
 		end
 
-		-- hop while walking/running
+		-- bounce
 		local hop = 0
-		if anim.hop then
-			hop = math.abs(math.sin(os.clock() * 10)) * anim.hop
+		local kind = anim.bounce[idx]
+		if used == "run" and kind and RUN_BOUNCE then
+			-- a little hop inside every run frame (mid frames hop less)
+			local h = (kind == "mid") and RUN_BOUNCE_MID or RUN_BOUNCE_HEIGHT
+			hop = h * math.sin(math.pi * math.clamp(timer / anim.times[idx], 0, 1))
+		elseif used == "walk" and WALK_BOUNCE then
+			hop = math.abs(math.sin(os.clock() * 10)) * WALK_BOUNCE_HEIGHT
 		end
 		sprite.StudsOffset = Vector3.new(0, centerY + hop, 0)
+
+		-- ground arrows (stay on the real ground, they don't hop)
+		if standPart or facingPart then
+			local hit = workspace:Raycast(root.Position, Vector3.new(0, -300, 0), rayParams)
+			local gy = hit and (hit.Position.Y + 0.06) or (root.Position.Y - ground + 0.06)
+			local base = Vector3.new(root.Position.X, gy, root.Position.Z)
+			local look = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
+			if look.Magnitude < 0.01 then look = Vector3.new(0, 0, -1) end
+			look = look.Unit
+			if standPart then
+				standPart.CFrame = CFrame.lookAt(base, base + look)
+			end
+			if facingPart then
+				local pos = base + look * FACING_ARROW_DIST
+				facingPart.CFrame = CFrame.lookAt(pos, pos + look)
+			end
+		end
 	end))
 end
 
@@ -292,43 +405,47 @@ local charConn = lp.CharacterAdded:Connect(function()
 	end
 end)
 
--- toggle button
+-- buttons
 local holder = (gethui and gethui()) or game:GetService("CoreGui")
 local sg = Instance.new("ScreenGui")
 sg.Name = "PaperCharToggle"
 sg.ResetOnSpawn = false
 sg.Parent = holder
 
-local btn = Instance.new("TextButton")
-btn.Size = UDim2.fromOffset(80, 36)
-btn.Position = UDim2.new(0, 10, 0.5, 0)
-btn.Text = "Paper: OFF"
-btn.TextSize = 14
-btn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
-btn.TextColor3 = Color3.new(1, 1, 1)
-btn.Parent = sg
-local status = Instance.new("TextLabel")
-status.Size = UDim2.fromOffset(150, 20)
-status.Position = UDim2.new(0, 10, 0.5, 40)
-status.BackgroundTransparency = 1
-status.TextColor3 = Color3.new(1, 1, 1)
-status.TextStrokeTransparency = 0
-status.TextSize = 12
-status.TextXAlignment = Enum.TextXAlignment.Left
-status.Text = ""
-status.Parent = sg
-local missingLabel = Instance.new("TextLabel")
-missingLabel.Size = UDim2.fromOffset(190, 90)
-missingLabel.Position = UDim2.new(0, 10, 0.5, 62)
-missingLabel.BackgroundTransparency = 1
-missingLabel.TextColor3 = Color3.fromRGB(255, 200, 80)
-missingLabel.TextStrokeTransparency = 0
-missingLabel.TextSize = 11
-missingLabel.TextWrapped = true
-missingLabel.TextXAlignment = Enum.TextXAlignment.Left
-missingLabel.TextYAlignment = Enum.TextYAlignment.Top
+local function makeButton(text, y, w, h)
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.fromOffset(w, h)
+	b.Position = UDim2.new(0, 10, 0.5, y)
+	b.Text = text
+	b.TextSize = 14
+	b.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+	b.TextColor3 = Color3.new(1, 1, 1)
+	b.Parent = sg
+	return b
+end
+
+local btn = makeButton("Paper: OFF", 0, 170, 36)
+
+local function makeLabel(y, w, h, color, size)
+	local l = Instance.new("TextLabel")
+	l.Size = UDim2.fromOffset(w, h)
+	l.Position = UDim2.new(0, 10, 0.5, y)
+	l.BackgroundTransparency = 1
+	l.TextColor3 = color
+	l.TextStrokeTransparency = 0
+	l.TextSize = size
+	l.TextWrapped = true
+	l.TextXAlignment = Enum.TextXAlignment.Left
+	l.TextYAlignment = Enum.TextYAlignment.Top
+	l.Text = ""
+	l.Parent = sg
+	return l
+end
+
+local status = makeLabel(42, 170, 18, Color3.new(1, 1, 1), 12)
+local missingLabel = makeLabel(62, 190, 90, Color3.fromRGB(255, 200, 80), 11)
 missingLabel.Text = (#missing > 0) and ("Not found: " .. table.concat(missing, ", ")) or "All images found"
-missingLabel.Parent = sg
+
 local lastStatus = ""
 setStatus = function(t)
 	if t ~= lastStatus then
@@ -337,6 +454,9 @@ setStatus = function(t)
 	end
 end
 
+-- turning Paper on again switches to the next run style: alternate -> old -> new
+local styles = {"alternate", "old", "new"}
+local firstOn = true
 btn.MouseButton1Click:Connect(function()
 	if enabled then
 		stop()
@@ -344,8 +464,14 @@ btn.MouseButton1Click:Connect(function()
 		lastStatus = ""
 		btn.Text = "Paper: OFF"
 	else
+		if not firstOn then
+			local i = table.find(styles, RUN_STYLE) or 1
+			RUN_STYLE = styles[i % #styles + 1]
+			applyRunStyle()
+		end
+		firstOn = false
 		start()
-		btn.Text = "Paper: ON"
+		btn.Text = "Paper: ON (run: " .. RUN_STYLE .. ")"
 	end
 end)
 
