@@ -1,36 +1,84 @@
 --[[ PAPER CHARACTER (client sided)
-Tap the small "Paper" button on screen to turn it on/off.
-Turn it off and on again to switch the run animation (old <-> new).
+Three separate things, each with its own button:
+  Paper  = your avatar becomes the PNG character (off/on again switches the run animation old <-> new)
+  Mini   = off > follow > CONTROL > off. Works with or without Paper.
+  Gravity = blue arrow button lowers it, orange arrow raises it (hold: the longer you hold, the faster it changes)
 Images are downloaded automatically the first time (see BASE_URL below).
 ]]
 
 --========================= TWEAKS (change these) =========================
--- Floating arrows (they show where your real avatar is, since the PNG faces you)
-local SHOW_STAND_ARROW   = true  -- orange arrow under you: where your avatar really is
-local SHOW_FACING_ARROW  = true  -- blue arrow in front of you: the direction your avatar faces
-local ARROW_SIZE         = 1.5   -- size of both arrows (studs)
-local STAND_ARROW_HEIGHT = 0.8   -- how high the orange arrow floats above the ground under you
-local FACING_ARROW_DIST  = 3     -- how far in front of you the blue arrow floats
-local FACING_ARROW_HEIGHT = 1    -- how high the blue arrow floats (above your middle)
-local ARROW_FOLLOW_SPEED = 12    -- how quickly the blue arrow catches up (lower = lazier)
-local AFTERIMAGES        = true  -- blue arrow leaves fading copies when you move
-local AFTERIMAGE_RATE    = 0.05  -- seconds between copies
-local AFTERIMAGE_LIFE    = 0.35  -- how long a copy takes to fade
+-- Floating arrows on the main character (they show where your real avatar is)
+local SHOW_STAND_ARROW    = true  -- orange arrow under you: where your avatar really is
+local SHOW_FACING_ARROW   = true  -- blue arrow in front of you: the direction your avatar faces
+local ARROW_SIZE          = 1.5   -- size of both arrows (studs)
+local STAND_ARROW_HEIGHT  = 0.8   -- how high the orange arrow floats above the ground under you
+local FACING_ARROW_DIST   = 3     -- how far in front of you the blue arrow floats
+local FACING_ARROW_HEIGHT = 1     -- how high the blue arrow floats (above your middle)
+local ARROW_FOLLOW_SPEED  = 12    -- how quickly the blue arrow catches up (lower = lazier)
+local AFTERIMAGES         = true  -- blue arrow leaves fading copies when you move
+local AFTERIMAGE_RATE     = 0.05  -- seconds between copies
+local AFTERIMAGE_LIFE     = 0.35  -- how long a copy takes to fade
 
 -- Bounce
-local WALK_BOUNCE        = false  -- bounce while walking
+local WALK_BOUNCE        = true   -- bounce while walking
 local WALK_BOUNCE_HEIGHT = 0.7
-local RUN_BOUNCE         = false  -- hop on every run frame
-local RUN_BOUNCE_HEIGHT  = 0.8   -- hop height on the left / right frames
-local RUN_BOUNCE_MID     = 0.3   -- hop height on the middle frames (smaller)
+local RUN_BOUNCE         = true   -- hop on every run frame
+local RUN_BOUNCE_HEIGHT  = 0.8    -- hop height on the left / right frames
+local RUN_BOUNCE_MID     = 0.3    -- hop height on the middle frames (smaller)
 
 -- Run animation the FIRST time you turn Paper on: "old" or "new"
 -- Every time you turn Paper off and on again it switches to the other one so you can compare.
 local RUN_STYLE = "old"
 
+-- Jump / fall frames in the air
+local JUMP_UP_SPEED   = 2   -- moving up faster than this = jump frames
+local FALL_DOWN_SPEED = 2   -- moving down faster than this = fall frames
+
+-- Gravity ability (blue / orange arrow buttons on the right of the screen)
+local GRAVITY_ENABLED     = true
+local GRAVITY_LOWER_RATE  = 0.3   -- holding blue: gravity is multiplied by this every second (smaller = faster)
+local GRAVITY_RAISE_RATE  = 3.5   -- holding orange: gravity is multiplied by this every second (bigger = faster)
+local GRAVITY_HOLD_RAMP   = 2     -- the longer you hold, the faster it goes (0 = always the same speed)
+local MIN_GRAVITY         = 1
+local MAX_GRAVITY         = 800
+-- which frames play in the air when gravity is changed:
+-- "level"  = low gravity always uses jump frames, high gravity always uses fall frames
+-- "change" = lowering gravity shows jump frames, raising it shows fall frames (for a moment)
+-- "both"   = both of the above
+local GRAVITY_ANIM_MODE   = "both"
+local GRAVITY_CHANGE_TIME = 0.6   -- seconds the "change" frames last
+
+-- Low gravity momentum (below ~75% of normal gravity you keep your speed in the air)
+local LOW_GRAVITY_MOMENTUM = true
+local MOMENTUM_ACCEL       = 0.8  -- lower = more momentum (steers slower in the air)
+
+-- Flying (gravity below FLY_GRAVITY): you fall very slowly, gain speed, and fly where your camera looks
+local FLY_GRAVITY    = 10
+local FLY_ACCEL      = 70    -- how fast you speed up when pushing the stick
+local FLY_MAX_SPEED  = 110
+local FLY_FALL_SPEED = 6     -- the fastest you can sink while flying
+local FLY_DRAG       = 0.35  -- how fast you slow down with no input
+
+-- Ground bounce: raise gravity, slam into the ground fast, then lower gravity again = you launch up
+local BOUNCE_ENABLED     = true
+local BOUNCE_MIN_IMPACT  = 35    -- how fast you must hit the ground (studs/s)
+local BOUNCE_MIN_GRAVITY = 0.6   -- gravity must be at least this much of normal when you hit
+local BOUNCE_WINDOW      = 3     -- seconds after the hit you can still launch
+local BOUNCE_TRIGGER     = 0.6   -- lower gravity to this fraction of the hit gravity to launch
+local BOUNCE_FACTOR      = 0.9   -- launch strength compared to your impact speed
+local BOUNCE_MAX_SPEED   = 250
+
+-- Mini version (works with or without Paper)
+local MINI_ENABLED     = true
+local MINI_WITH_PAPER  = true   -- turning Paper on also spawns the mini (it stays when Paper turns off)
+local MINI_SIZE        = 2.4    -- how big it is (studs)
+local MINI_SPEED       = 16     -- how fast it walks when you control it
+local MINI_JUMP        = 50     -- how strongly it jumps
+local MINI_FOLLOW_SIDE = 3.5    -- how far to your right it stays when following
+
 -- Other
 local RUN_SPEED = 12      -- moving faster than this uses the run frames
-local SIZE      = 7       -- how big the sprite is in studs
+local SIZE      = 6       -- how big the main sprite is in studs
 local FLIP      = true    -- mirror the image when moving left (false if it looks wrong)
 --=========================================================================
 
@@ -43,8 +91,8 @@ local VERSION  = 4         -- raise this number when you change an existing imag
 local IMG_SIZE = 1024      -- your canvas size in px
 local FEET_PAD = 60 / 1024 -- your feet line (60px from bottom)
 
-local GUIDE_STAND  = PREFIX .. "guide_down.png"
-local GUIDE_FACING = PREFIX .. "guide_forward.png"
+local GUIDE_STAND  = PREFIX .. "guide_down.png"     -- orange up arrow
+local GUIDE_FACING = PREFIX .. "guide_forward.png"  -- blue down arrow
 
 -- Each animation: files + how long each frame lasts (seconds).
 -- Missing files are skipped, missing animations fall back to walk/idle.
@@ -58,7 +106,7 @@ local ANIMS = {
 	climb = {frames = {PREFIX .. "climb_1.png", PREFIX .. "climb_2.png"}, times = {0.2, 0.2}, fallback = "idle"},
 	swim  = {frames = {PREFIX .. "swim_1.png", PREFIX .. "swim_2.png"}, times = {0.25, 0.25}, fallback = "idle"},
 
-	-- the two run cycles (the game picks between them with RUN_STYLE)
+	-- the two run cycles (RUN_STYLE picks one)
 	run_old = {
 		frames = {PREFIX .. "run_left.png", TYPO .. "left_mid.png", PREFIX .. "mid.png", PREFIX .. "right.png", PREFIX .. "mid.png"},
 		times  = {0.16, 0.14, 0.2, 0.16, 0.2},
@@ -110,12 +158,15 @@ end
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local lp = Players.LocalPlayer
+local NORMAL_G = workspace.Gravity
 
 -- cleanup if you run the script twice
 if getgenv and getgenv().PaperCharCleanup then
 	pcall(getgenv().PaperCharCleanup)
 end
+NORMAL_G = workspace.Gravity  -- (cleanup may have just restored it)
 
 -- download images the first time (cached in workspace after that)
 local function downloadAll()
@@ -193,14 +244,69 @@ end
 table.sort(missing)
 if #missing > 0 then warn("[Paper] missing files: " .. table.concat(missing, ", ")) end
 
+----------------------------------------------------------------------
 -- state
-local enabled = false
-local conns = {}
+----------------------------------------------------------------------
+local paperOn = false
+local paper = nil              -- {sprite, ground, standPart, facingPart, facingPos, ghostTimer}
+local paperConns = {}
 local original = {}
-local sprite, guideFolder
-local facing = 1
+local guideFolder, miniFolder
+local mini = nil               -- the mini's data while it exists
+local miniMode = "off"         -- "off", "follow" or "control"
+local savedJump = nil          -- jump settings saved for the gravity ability
+local jumpFlag = false
+local holdDir, holdTime = 0, 0 -- gravity buttons: -1 lowering, +1 raising
+local gravityForce, gravityForceUntil = nil, 0
+local mainAir, airH = nil, nil
+local lastAirVy, lastAirG, wasAir = 0, NORMAL_G, false
+local bounce = nil
 local setStatus = function() end
+local setGravityText = function() end
+local setMiniText = function() end
+local controls = nil
+local gravityTouched = false   -- true once the gravity buttons changed gravity
+local setGravityUiVisible = function() end
 
+pcall(function()
+	controls = require(lp:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule", 3)):GetControls()
+end)
+
+local function getChar()
+	local char = lp.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	return char, hum, root
+end
+
+local function groundDist(hum, root)
+	return (hum.RigType == Enum.HumanoidRigType.R6) and 3 or (hum.HipHeight + root.Size.Y / 2)
+end
+
+-- stick / keys as a direction in the world (3D: includes up/down from where the camera looks)
+local function getMove3D(hum, cam)
+	if controls then
+		local ok, v = pcall(function() return controls:GetMoveVector() end)
+		if ok and v then
+			if v.Magnitude < 0.01 then return Vector3.zero end
+			local w = cam.CFrame:VectorToWorldSpace(v)
+			return w.Unit * math.min(v.Magnitude, 1)
+		end
+	end
+	return hum.MoveDirection
+end
+
+-- same but flat on the ground
+local function getMoveFlat(hum, cam)
+	local w = getMove3D(hum, cam)
+	local f = Vector3.new(w.X, 0, w.Z)
+	if f.Magnitude < 0.01 then return Vector3.zero end
+	return f.Unit * math.min(w.Magnitude, 1)
+end
+
+----------------------------------------------------------------------
+-- hiding your real avatar
+----------------------------------------------------------------------
 local function hidePart(d)
 	if d:IsA("BasePart") or d:IsA("Decal") or d:IsA("Texture") then
 		if original[d] == nil then original[d] = d.Transparency end
@@ -210,7 +316,7 @@ end
 
 local function hideChar(char)
 	for _, d in ipairs(char:GetDescendants()) do hidePart(d) end
-	table.insert(conns, char.DescendantAdded:Connect(function(d)
+	table.insert(paperConns, char.DescendantAdded:Connect(function(d)
 		task.defer(hidePart, d)
 	end))
 end
@@ -222,16 +328,120 @@ local function showChar()
 	original = {}
 end
 
-local function stop()
-	enabled = false
-	for _, c in ipairs(conns) do c:Disconnect() end
-	conns = {}
-	if sprite then sprite:Destroy() sprite = nil end
-	if guideFolder then guideFolder:Destroy() guideFolder = nil end
-	showChar()
+----------------------------------------------------------------------
+-- sprite (one billboard that swaps between frames)
+----------------------------------------------------------------------
+local function newSprite(adornee, size, feetOffset)
+	local centerY = -feetOffset + size / 2 - size * FEET_PAD
+
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "PaperSprite"
+	bb.Adornee = adornee
+	bb.Size = UDim2.new(size, 0, size, 0)
+	bb.AlwaysOnTop = false
+	bb.LightInfluence = 0
+	bb.ResetOnSpawn = false
+	bb.StudsOffset = Vector3.new(0, centerY, 0)
+	bb.Parent = adornee
+
+	-- one image label per frame, all loaded at once; we only change which one is
+	-- visible (no image swapping = no blank flashing)
+	local labels = {}
+	for _, an in pairs(ANIMS) do
+		for _, f in ipairs(allFrames(an)) do
+			local id = loadAsset(f)
+			if id and not labels[id] then
+				local il = Instance.new("ImageLabel")
+				il.BackgroundTransparency = 1
+				il.Size = UDim2.fromScale(1, 1)
+				il.Image = id
+				il.ImageTransparency = 1
+				il.ImageRectOffset = Vector2.new(0, 0)
+				il.ImageRectSize = Vector2.new(IMG_SIZE, IMG_SIZE)
+				il.Parent = bb
+				labels[id] = il
+			end
+		end
+	end
+
+	local S = {cur = nil, prev = nil, fresh = false, idx = 1, timer = 0, shown = nil, facing = 1}
+
+	-- name = animation to play, dirDot = left/right input, hopScale = bounce size multiplier
+	function S.update(dt, name, dirDot, hopScale)
+		if name ~= S.cur then
+			S.prev, S.cur = S.cur, name
+			S.idx, S.timer, S.fresh = 1, 0, true
+		end
+		local anim, used = getAnim(S.cur)
+		if not anim then return end
+
+		-- coming back to jump from fall (low gravity): skip the wind-up
+		if S.fresh then
+			S.fresh = false
+			if S.cur == "jump" and S.prev == "fall" then S.idx = anim.loopStart end
+		end
+
+		-- advance frames
+		S.timer += dt
+		if S.idx > #anim.files then S.idx = anim.loopStart end
+		if S.timer >= anim.times[S.idx] then
+			S.timer = 0
+			S.idx += 1
+			if S.idx > #anim.files then S.idx = anim.loopStart end
+		end
+
+		if dirDot > 0.2 then S.facing = 1 elseif dirDot < -0.2 then S.facing = -1 end
+
+		local nextLabel = labels[anim.files[S.idx]]
+		if nextLabel then
+			if S.shown and S.shown ~= nextLabel then S.shown.ImageTransparency = 1 end
+			nextLabel.ImageTransparency = 0
+			S.shown = nextLabel
+			if FLIP and S.facing == -1 then
+				nextLabel.ImageRectOffset = Vector2.new(IMG_SIZE, 0)
+				nextLabel.ImageRectSize = Vector2.new(-IMG_SIZE, IMG_SIZE)
+			else
+				nextLabel.ImageRectOffset = Vector2.new(0, 0)
+				nextLabel.ImageRectSize = Vector2.new(IMG_SIZE, IMG_SIZE)
+			end
+		end
+
+		-- bounce
+		local hop = 0
+		local kind = anim.bounce[S.idx]
+		if used == "run" and kind and RUN_BOUNCE then
+			local h = (kind == "mid") and RUN_BOUNCE_MID or RUN_BOUNCE_HEIGHT
+			hop = h * math.sin(math.pi * math.clamp(S.timer / anim.times[S.idx], 0, 1))
+		elseif used == "walk" and WALK_BOUNCE then
+			hop = math.abs(math.sin(os.clock() * 10)) * WALK_BOUNCE_HEIGHT
+		end
+		bb.StudsOffset = Vector3.new(0, centerY + hop * hopScale, 0)
+		return anim, used
+	end
+
+	function S.destroy() bb:Destroy() end
+	return S
 end
 
--- a floating arrow that always faces the camera (local only)
+-- which air animation to use (jump / fall)
+local function airName(prevAir, vy, jumpingState)
+	local g = workspace.Gravity
+	local mode = GRAVITY_ANIM_MODE
+	if (mode == "change" or mode == "both") and gravityForce and os.clock() < gravityForceUntil then
+		return gravityForce
+	end
+	if mode == "level" or mode == "both" then
+		if g < NORMAL_G * 0.75 then return "jump" end
+		if g > NORMAL_G * 1.35 then return "fall" end
+	end
+	if vy > JUMP_UP_SPEED then return "jump" end
+	if vy < -FALL_DOWN_SPEED then return "fall" end
+	return prevAir or (jumpingState and "jump" or "fall")
+end
+
+----------------------------------------------------------------------
+-- floating arrows
+----------------------------------------------------------------------
 local function makeGuide(file)
 	local id = loadAsset(file)
 	if not id then return nil end
@@ -267,162 +477,432 @@ local function spawnGhost(file, pos)
 	task.delay(AFTERIMAGE_LIFE, function() p:Destroy() end)
 end
 
-local function start()
-	local char = lp.Character
-	if not char then return end
-	local hum = char:FindFirstChildOfClass("Humanoid")
-	local root = char:FindFirstChild("HumanoidRootPart")
-	if not hum or not root then return end
+----------------------------------------------------------------------
+-- PAPER on / off
+----------------------------------------------------------------------
+local setMiniMode -- defined below
 
-	enabled = true
+local function stopPaper()
+	paperOn = false
+	for _, c in ipairs(paperConns) do c:Disconnect() end
+	paperConns = {}
+	if paper then paper.sprite.destroy() paper = nil end
+	if guideFolder then guideFolder:Destroy() guideFolder = nil end
+	showChar()
+end
+
+local function startPaper()
+	local char, hum, root = getChar()
+	if not (char and hum and root) then return end
+	paperOn = true
 	hideChar(char)
+	local ground = groundDist(hum, root)
 
-	local ground = (hum.RigType == Enum.HumanoidRigType.R6) and 3 or (hum.HipHeight + root.Size.Y / 2)
-	local centerY = -ground + SIZE / 2 - SIZE * FEET_PAD
-
-	sprite = Instance.new("BillboardGui")
-	sprite.Name = "PaperSprite"
-	sprite.Adornee = root
-	sprite.Size = UDim2.new(SIZE, 0, SIZE, 0)
-	sprite.AlwaysOnTop = false
-	sprite.LightInfluence = 0
-	sprite.ResetOnSpawn = false
-	sprite.StudsOffset = Vector3.new(0, centerY, 0)
-	sprite.Parent = root
-
-	-- floating arrows
 	guideFolder = Instance.new("Folder")
 	guideFolder.Name = "PaperGuides"
 	guideFolder.Parent = workspace
-	local standPart = SHOW_STAND_ARROW and makeGuide(GUIDE_STAND) or nil
-	local facingPart = SHOW_FACING_ARROW and makeGuide(GUIDE_FACING) or nil
-	local facingPos = nil
-	local ghostTimer = 0
+	paper = {
+		ground = ground,
+		sprite = newSprite(root, SIZE, ground),
+		standPart = SHOW_STAND_ARROW and makeGuide(GUIDE_STAND) or nil,
+		facingPart = SHOW_FACING_ARROW and makeGuide(GUIDE_FACING) or nil,
+		facingPos = nil,
+		ghostTimer = 0,
+	}
+	if MINI_ENABLED and MINI_WITH_PAPER and miniMode == "off" then
+		setMiniMode("follow")
+	end
+end
 
-	-- one image label per frame, all loaded at once; we only change which one is
-	-- visible (no image swapping = no blank flashing)
-	local labels = {}
-	for _, an in pairs(ANIMS) do
-		for _, f in ipairs(allFrames(an)) do
-			local id = loadAsset(f)
-			if id and not labels[id] then
-				local il = Instance.new("ImageLabel")
-				il.BackgroundTransparency = 1
-				il.Size = UDim2.fromScale(1, 1)
-				il.Image = id
-				il.ImageTransparency = 1
-				il.ImageRectOffset = Vector2.new(0, 0)
-				il.ImageRectSize = Vector2.new(IMG_SIZE, IMG_SIZE)
-				il.Parent = sprite
-				labels[id] = il
+----------------------------------------------------------------------
+-- MINI
+----------------------------------------------------------------------
+local function leaveControl(hum, root)
+	if root then root.Anchored = false end
+	local cam = workspace.CurrentCamera
+	if hum and cam then pcall(function() cam.CameraSubject = hum end) end
+end
+
+setMiniMode = function(mode)
+	local char, hum, root = getChar()
+	if mode == "off" or not (hum and root) then
+		if miniMode == "control" then leaveControl(hum, root) end
+		if miniFolder then miniFolder:Destroy() miniFolder = nil end
+		mini = nil
+		miniMode = "off"
+		setMiniText("Mini: off")
+		return
+	end
+
+	if not mini then
+		miniFolder = Instance.new("Folder")
+		miniFolder.Name = "PaperMini"
+		miniFolder.Parent = workspace
+		local rp = RaycastParams.new()
+		rp.FilterType = Enum.RaycastFilterType.Exclude
+		rp.RespectCanCollide = true   -- ignore things you can walk through
+		rp.FilterDescendantsInstances = {char}
+		local part = Instance.new("Part")
+		part.Anchored = true
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+		part.CastShadow = false
+		part.Transparency = 1
+		part.Size = Vector3.new(0.2, 0.2, 0.2)
+		local ground = groundDist(hum, root)
+		local startPos = root.Position - Vector3.new(0, ground, 0) + root.CFrame.RightVector * MINI_FOLLOW_SIDE
+		part.Position = startPos
+		part.Parent = miniFolder
+		mini = {
+			part = part, pos = startPos, vel = Vector3.zero, grounded = true, air = nil, rp = rp,
+			sprite = newSprite(part, MINI_SIZE, 0),
+		}
+	end
+
+	if mode == "control" then
+		-- freeze your real character (anchoring keeps the jump button working) and look through the mini
+		root.Anchored = true
+		pcall(function() workspace.CurrentCamera.CameraSubject = mini.part end)
+		setMiniText("Mini: CONTROL")
+	else
+		if miniMode == "control" then leaveControl(hum, root) end
+		setMiniText("Mini: follow")
+	end
+	miniMode = mode
+end
+
+-- walking / jumping / flying physics for the mini (uses the current gravity)
+local function stepMini(dt, moveDir, speed, wantJump, flyInput)
+	local M = mini
+	local g = workspace.Gravity
+	local h = Vector3.new(M.vel.X, 0, M.vel.Z)
+	local vy = M.vel.Y
+
+	if flyInput and not M.grounded and g < FLY_GRAVITY then
+		-- flying: speed up toward where you push, sink slowly
+		local v = Vector3.new(h.X, vy, h.Z) + flyInput * FLY_ACCEL * dt
+		local drag = 1 - math.min(1, FLY_DRAG * dt)
+		v = Vector3.new(v.X * drag, v.Y - g * dt, v.Z * drag)
+		if v.Y < -FLY_FALL_SPEED then v = Vector3.new(v.X, -FLY_FALL_SPEED, v.Z) end
+		if v.Magnitude > FLY_MAX_SPEED then v = v.Unit * FLY_MAX_SPEED end
+		h = Vector3.new(v.X, 0, v.Z)
+		vy = v.Y
+	else
+		local accel
+		if M.grounded then
+			accel = 18
+		else
+			accel = (LOW_GRAVITY_MOMENTUM and g < NORMAL_G * 0.75) and MOMENTUM_ACCEL or 6
+		end
+		h = h:Lerp(moveDir * speed, math.min(1, accel * dt))
+		if wantJump and M.grounded then
+			vy = MINI_JUMP
+			M.grounded = false
+		end
+		if not M.grounded then vy -= g * dt end
+	end
+
+	-- move in small steps so fast movement (low gravity!) can't pass through things
+	local speedNow = Vector3.new(h.X, vy, h.Z).Magnitude
+	local steps = math.clamp(math.ceil(speedNow * dt / 1.2), 1, 15)
+	local sd = dt / steps
+	local heights = {0.7, MINI_SIZE * 0.5, MINI_SIZE * 0.9}
+	local head = MINI_SIZE * 0.9
+	for _ = 1, steps do
+		-- walls (checked at feet, middle and head height), slide along them
+		local d = Vector3.new(h.X, 0, h.Z) * sd
+		if d.Magnitude > 0.0001 then
+			local dir = d.Unit
+			local wall
+			for _, y in ipairs(heights) do
+				local r = workspace:Raycast(M.pos + Vector3.new(0, y, 0), dir * (d.Magnitude + 0.6), M.rp)
+				if r and r.Normal.Y < 0.7 then wall = r break end
+			end
+			if wall then
+				local n = Vector3.new(wall.Normal.X, 0, wall.Normal.Z)
+				if n.Magnitude > 0.01 then
+					n = n.Unit
+					h = h - n * h:Dot(n)
+				else
+					h = Vector3.zero
+				end
+				d = Vector3.new(h.X, 0, h.Z) * sd
 			end
 		end
+		local newPos = M.pos + d
+
+		-- ceiling
+		local dy = vy * sd
+		if dy > 0 then
+			local ceil = workspace:Raycast(newPos + Vector3.new(0, head, 0), Vector3.new(0, dy + 0.2, 0), M.rp)
+			if ceil then
+				vy = 0
+				dy = 0
+			end
+		end
+		newPos = newPos + Vector3.new(0, dy, 0)
+
+		-- ground
+		local origin = Vector3.new(newPos.X, math.max(newPos.Y, M.pos.Y) + 3, newPos.Z)
+		local hit = workspace:Raycast(origin, Vector3.new(0, -400, 0), M.rp)
+		local gy = hit and hit.Position.Y or nil
+		if M.grounded then
+			if gy and gy >= newPos.Y - 0.6 then
+				newPos = Vector3.new(newPos.X, gy, newPos.Z)
+				vy = 0
+			else
+				M.grounded = false
+			end
+		elseif gy and vy <= 0 and newPos.Y <= gy then
+			newPos = Vector3.new(newPos.X, gy, newPos.Z)
+			vy = 0
+			M.grounded = true
+		end
+		M.pos = newPos
 	end
-	local shown = nil
+	M.vel = Vector3.new(h.X, vy, h.Z)
+end
 
-	local cur, idx, timer = nil, 1, 0
+----------------------------------------------------------------------
+-- gravity ability helpers
+----------------------------------------------------------------------
+-- use a fixed jump speed so low gravity = higher jumps
+local function ensureJumpOverride(hum)
+	if savedJump then return end
+	pcall(function()
+		savedJump = {use = hum.UseJumpPower, power = hum.JumpPower, height = hum.JumpHeight}
+		local v = hum.UseJumpPower and hum.JumpPower or math.sqrt(2 * NORMAL_G * hum.JumpHeight)
+		hum.UseJumpPower = true
+		hum.JumpPower = v
+	end)
+end
+
+local function restoreJump(hum)
+	if savedJump and hum then
+		pcall(function()
+			hum.UseJumpPower = savedJump.use
+			hum.JumpPower = savedJump.power
+			hum.JumpHeight = savedJump.height
+		end)
+	end
+	savedJump = nil
+end
+
+local function resetGravity()
+	gravityTouched = false
+	workspace.Gravity = NORMAL_G
+	local _, hum = getChar()
+	restoreJump(hum)
+	bounce = nil
+end
+
+----------------------------------------------------------------------
+-- main loop (always running)
+----------------------------------------------------------------------
+local mainConn = RunService.RenderStepped:Connect(function(dt)
+	local char, hum, root = getChar()
+	if not (char and hum and root) or hum.Health <= 0 then return end
 	local cam = workspace.CurrentCamera
+	local controlling = (miniMode == "control")
 
-	table.insert(conns, RunService.RenderStepped:Connect(function(dt)
-		if not enabled or not root.Parent then return end
+	-- jump presses (for the mini)
+	if hum.Jump then
+		jumpFlag = true
+		if controlling then hum.Jump = false end
+	end
 
-		-- pick state
-		local st = hum:GetState()
-		local vel = root.AssemblyLinearVelocity
-		local flat = Vector3.new(vel.X, 0, vel.Z).Magnitude
+	-- the gravity ability only exists while you are Paper or controlling the mini
+	local ability = GRAVITY_ENABLED and (paperOn or controlling)
+	setGravityUiVisible(ability)
+	if not ability then
+		holdDir = 0
+		if gravityTouched then resetGravity() end
+	end
+
+	-- gravity buttons: the longer you hold, the faster it changes
+	if ability and holdDir ~= 0 then
+		holdTime += dt
+		gravityTouched = true
+		local ramp = 1 + holdTime * GRAVITY_HOLD_RAMP
+		local rate = (holdDir < 0) and GRAVITY_LOWER_RATE or GRAVITY_RAISE_RATE
+		workspace.Gravity = math.clamp(workspace.Gravity * (rate ^ (dt * ramp)), MIN_GRAVITY, MAX_GRAVITY)
+		gravityForce = (holdDir < 0) and "jump" or "fall"
+		gravityForceUntil = os.clock() + GRAVITY_CHANGE_TIME
+	else
+		holdTime = 0
+	end
+	if ability and paperOn and math.abs(workspace.Gravity - NORMAL_G) > 0.5 then
+		ensureJumpOverride(hum)
+	end
+	setGravityText()
+
+	local g = workspace.Gravity
+	local st = hum:GetState()
+	local vel = root.AssemblyLinearVelocity
+	local flat = Vector3.new(vel.X, 0, vel.Z).Magnitude
+	local move = hum.MoveDirection
+	local airborne = paperOn and (not controlling) and (st == Enum.HumanoidStateType.Jumping or st == Enum.HumanoidStateType.Freefall)
+
+	-- ground bounce: slam into the ground with high gravity, then lower gravity to launch
+	if ability and BOUNCE_ENABLED and paperOn and not controlling then
+		if airborne then
+			lastAirVy, lastAirG = vel.Y, g
+		elseif wasAir and lastAirVy < -BOUNCE_MIN_IMPACT and lastAirG >= NORMAL_G * BOUNCE_MIN_GRAVITY then
+			bounce = {charge = -lastAirVy, g = lastAirG, t = os.clock()}
+		end
+		wasAir = airborne
+		if bounce and not airborne then
+			if os.clock() - bounce.t > BOUNCE_WINDOW then
+				bounce = nil
+			elseif g < bounce.g * BOUNCE_TRIGGER then
+				local strength = math.clamp(1 - g / bounce.g, 0, 1)
+				local up = math.min(bounce.charge * BOUNCE_FACTOR * strength, BOUNCE_MAX_SPEED)
+				bounce = nil
+				pcall(function() hum:ChangeState(Enum.HumanoidStateType.Freefall) end)
+				root.AssemblyLinearVelocity = Vector3.new(vel.X, up, vel.Z)
+			end
+		elseif bounce and airborne and os.clock() - bounce.t > BOUNCE_WINDOW then
+			bounce = nil
+		end
+	else
+		wasAir = airborne
+	end
+
+	-- low gravity: momentum, and below FLY_GRAVITY you fly where the camera looks
+	if ability and LOW_GRAVITY_MOMENTUM and airborne then
+		if g < FLY_GRAVITY then
+			local dir = getMove3D(hum, cam)
+			local v = root.AssemblyLinearVelocity + dir * FLY_ACCEL * dt
+			local drag = 1 - math.min(1, FLY_DRAG * dt)
+			v = Vector3.new(v.X * drag, v.Y, v.Z * drag)
+			if v.Y < -FLY_FALL_SPEED then v = Vector3.new(v.X, -FLY_FALL_SPEED, v.Z) end
+			if v.Magnitude > FLY_MAX_SPEED then v = v.Unit * FLY_MAX_SPEED end
+			root.AssemblyLinearVelocity = v
+			airH = nil
+		elseif g < NORMAL_G * 0.75 then
+			local h = airH or Vector3.new(vel.X, 0, vel.Z)
+			h = h:Lerp(move * hum.WalkSpeed, math.min(1, dt * MOMENTUM_ACCEL))
+			airH = h
+			root.AssemblyLinearVelocity = Vector3.new(h.X, vel.Y, h.Z)
+		else
+			airH = nil
+		end
+	else
+		airH = nil
+	end
+
+	----------------------------------------------------------------
+	-- PAPER (main sprite + arrows)
+	----------------------------------------------------------------
+	if paperOn and paper then
 		local name = "idle"
-		if st == Enum.HumanoidStateType.Climbing then
+		if controlling then
+			mainAir = nil
+		elseif st == Enum.HumanoidStateType.Climbing then
 			name = "climb"
+			mainAir = nil
 		elseif st == Enum.HumanoidStateType.Swimming then
 			name = "swim"
-		elseif st == Enum.HumanoidStateType.Jumping then
-			name = "jump"
-		elseif st == Enum.HumanoidStateType.Freefall then
-			name = (vel.Y > 0) and "jump" or "fall"
-		elseif hum.MoveDirection.Magnitude > 0 and flat > 1 then
-			name = (flat > RUN_SPEED) and "run" or "walk"
-		end
-
-		if name ~= cur then
-			cur, idx, timer = name, 1, 0
-		end
-		local anim, used = getAnim(cur)
-		if not anim then return end
-		setStatus(cur .. " > " .. used .. " (" .. #anim.files .. ")")
-
-		-- advance frames
-		timer += dt
-		if idx > #anim.files then idx = anim.loopStart end
-		if timer >= anim.times[idx] then
-			timer = 0
-			idx += 1
-			if idx > #anim.files then idx = anim.loopStart end
-		end
-
-		-- facing (left/right relative to camera)
-		local d = hum.MoveDirection:Dot(cam.CFrame.RightVector)
-		if d > 0.2 then facing = 1 elseif d < -0.2 then facing = -1 end
-
-		local nextLabel = labels[anim.files[idx]]
-		if nextLabel then
-			if shown and shown ~= nextLabel then shown.ImageTransparency = 1 end
-			nextLabel.ImageTransparency = 0
-			shown = nextLabel
-			if FLIP and facing == -1 then
-				nextLabel.ImageRectOffset = Vector2.new(IMG_SIZE, 0)
-				nextLabel.ImageRectSize = Vector2.new(-IMG_SIZE, IMG_SIZE)
-			else
-				nextLabel.ImageRectOffset = Vector2.new(0, 0)
-				nextLabel.ImageRectSize = Vector2.new(IMG_SIZE, IMG_SIZE)
+			mainAir = nil
+		elseif st == Enum.HumanoidStateType.Jumping or st == Enum.HumanoidStateType.Freefall then
+			name = airName(mainAir, vel.Y, st == Enum.HumanoidStateType.Jumping)
+			mainAir = name
+		else
+			mainAir = nil
+			if move.Magnitude > 0 and flat > 1 then
+				name = (flat > RUN_SPEED) and "run" or "walk"
 			end
 		end
 
-		-- bounce
-		local hop = 0
-		local kind = anim.bounce[idx]
-		if used == "run" and kind and RUN_BOUNCE then
-			-- a little hop inside every run frame (mid frames hop less)
-			local h = (kind == "mid") and RUN_BOUNCE_MID or RUN_BOUNCE_HEIGHT
-			hop = h * math.sin(math.pi * math.clamp(timer / anim.times[idx], 0, 1))
-		elseif used == "walk" and WALK_BOUNCE then
-			hop = math.abs(math.sin(os.clock() * 10)) * WALK_BOUNCE_HEIGHT
-		end
-		sprite.StudsOffset = Vector3.new(0, centerY + hop, 0)
+		local anim, used = paper.sprite.update(dt, name, controlling and 0 or move:Dot(cam.CFrame.RightVector), 1)
+		if anim then setStatus(name .. " > " .. used .. " (" .. #anim.files .. ")") end
 
 		-- floating arrows
-		if standPart or facingPart then
+		if paper.standPart or paper.facingPart then
 			local look = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
 			if look.Magnitude < 0.01 then look = Vector3.new(0, 0, -1) end
 			look = look.Unit
-			if standPart then
-				standPart.Position = root.Position + Vector3.new(0, -ground + STAND_ARROW_HEIGHT, 0)
+			if paper.standPart then
+				paper.standPart.Position = root.Position + Vector3.new(0, -paper.ground + STAND_ARROW_HEIGHT, 0)
 			end
-			if facingPart then
+			if paper.facingPart then
 				local target = root.Position + look * FACING_ARROW_DIST + Vector3.new(0, FACING_ARROW_HEIGHT, 0)
-				if not facingPos then facingPos = target end
+				if not paper.facingPos then paper.facingPos = target end
 				-- glide toward the target so it trails behind when you move
-				facingPos = facingPos:Lerp(target, 1 - math.exp(-dt * ARROW_FOLLOW_SPEED))
-				facingPart.Position = facingPos
-				ghostTimer += dt
-				if AFTERIMAGES and flat > 1 and ghostTimer >= AFTERIMAGE_RATE then
-					ghostTimer = 0
-					spawnGhost(GUIDE_FACING, facingPos)
+				paper.facingPos = paper.facingPos:Lerp(target, 1 - math.exp(-dt * ARROW_FOLLOW_SPEED))
+				paper.facingPart.Position = paper.facingPos
+				paper.ghostTimer += dt
+				if AFTERIMAGES and flat > 1 and paper.ghostTimer >= AFTERIMAGE_RATE then
+					paper.ghostTimer = 0
+					spawnGhost(GUIDE_FACING, paper.facingPos)
 				end
 			end
 		end
-	end))
-end
+	else
+		mainAir = nil
+	end
 
--- re-apply on respawn
-local charConn = lp.CharacterAdded:Connect(function()
-	if enabled then
-		stop()
-		task.wait(0.5)
-		start()
+	----------------------------------------------------------------
+	-- MINI
+	----------------------------------------------------------------
+	if mini then
+		local moveDir, speed, wantJump, flyInput
+		if controlling then
+			moveDir = getMoveFlat(hum, cam)
+			flyInput = getMove3D(hum, cam)
+			speed = MINI_SPEED
+			wantJump = jumpFlag
+		else
+			-- follow you
+			local feet = root.Position - Vector3.new(0, groundDist(hum, root), 0)
+			local target = feet + root.CFrame.RightVector * MINI_FOLLOW_SIDE
+			local to = Vector3.new(target.X - mini.pos.X, 0, target.Z - mini.pos.Z)
+			local dist = to.Magnitude
+			if (target - mini.pos).Magnitude > 80 then
+				mini.pos, mini.vel, mini.grounded = target, Vector3.zero, true
+				to, dist = Vector3.zero, 0
+			end
+			moveDir = (dist > 1.5) and to.Unit or Vector3.zero
+			speed = math.clamp(dist * 3, 0, math.max(hum.WalkSpeed, 16) * 1.2)
+			wantJump = jumpFlag or (feet.Y > mini.pos.Y + 2.5 and mini.grounded)
+		end
+		jumpFlag = false
+
+		stepMini(dt, moveDir, speed, wantJump, flyInput)
+		mini.part.Position = mini.pos
+
+		local mflat = Vector3.new(mini.vel.X, 0, mini.vel.Z).Magnitude
+		local mname = "idle"
+		if not mini.grounded then
+			mname = airName(mini.air, mini.vel.Y, mini.vel.Y > 0)
+			mini.air = mname
+		else
+			mini.air = nil
+			if mflat > 1 then mname = (mflat > RUN_SPEED) and "run" or "walk" end
+		end
+		mini.sprite.update(dt, mname, moveDir:Dot(cam.CFrame.RightVector), MINI_SIZE / SIZE)
+	else
+		jumpFlag = false
 	end
 end)
 
+local jumpConn = UserInputService.JumpRequest:Connect(function() jumpFlag = true end)
+
+-- re-apply on respawn
+local charConn = lp.CharacterAdded:Connect(function()
+	local wasPaper, wasMini = paperOn, miniMode
+	stopPaper()
+	setMiniMode("off")
+	savedJump, bounce, mainAir, airH = nil, nil, nil, nil
+	task.wait(0.5)
+	if wasPaper then startPaper() end
+	if wasMini ~= "off" and miniMode == "off" then setMiniMode("follow") end
+end)
+
+----------------------------------------------------------------------
 -- buttons
+----------------------------------------------------------------------
 local holder = (gethui and gethui()) or game:GetService("CoreGui")
 local sg = Instance.new("ScreenGui")
 sg.Name = "PaperCharToggle"
@@ -442,6 +922,8 @@ local function makeButton(text, y, w, h)
 end
 
 local btn = makeButton("Paper: OFF", 0, 170, 36)
+local miniBtn = makeButton("Mini: off", 42, 170, 30)
+setMiniText = function(t) miniBtn.Text = t end
 
 local function makeLabel(y, w, h, color, size)
 	local l = Instance.new("TextLabel")
@@ -459,8 +941,8 @@ local function makeLabel(y, w, h, color, size)
 	return l
 end
 
-local status = makeLabel(42, 170, 18, Color3.new(1, 1, 1), 12)
-local missingLabel = makeLabel(62, 190, 90, Color3.fromRGB(255, 200, 80), 11)
+local status = makeLabel(78, 170, 18, Color3.new(1, 1, 1), 12)
+local missingLabel = makeLabel(98, 190, 90, Color3.fromRGB(255, 200, 80), 11)
 missingLabel.Text = (#missing > 0) and ("Not found: " .. table.concat(missing, ", ")) or "All images found"
 
 local lastStatus = ""
@@ -475,8 +957,8 @@ end
 local styles = {"old", "new"}
 local firstOn = true
 btn.MouseButton1Click:Connect(function()
-	if enabled then
-		stop()
+	if paperOn then
+		stopPaper()
 		status.Text = ""
 		lastStatus = ""
 		btn.Text = "Paper: OFF"
@@ -487,14 +969,99 @@ btn.MouseButton1Click:Connect(function()
 			applyRunStyle()
 		end
 		firstOn = false
-		start()
+		startPaper()
 		btn.Text = "Paper: ON (run: " .. RUN_STYLE .. ")"
 	end
 end)
 
+-- Mini button: off > follow > control > off
+miniBtn.MouseButton1Click:Connect(function()
+	local nextMode = ({off = "follow", follow = "control", control = "off"})[miniMode]
+	setMiniMode(nextMode)
+end)
+
+-- gravity buttons (right side of the screen)
+local gravLabel = Instance.new("TextLabel")
+gravLabel.Size = UDim2.fromOffset(150, 20)
+gravLabel.Position = UDim2.new(1, -160, 0.5, -60)
+gravLabel.BackgroundTransparency = 1
+gravLabel.TextColor3 = Color3.new(1, 1, 1)
+gravLabel.TextStrokeTransparency = 0
+gravLabel.TextSize = 14
+gravLabel.Text = ""
+gravLabel.Parent = sg
+
+local lastGravText = ""
+setGravityText = function()
+	local t = GRAVITY_ENABLED and ("Gravity: " .. string.format("%.1f", workspace.Gravity)) or ""
+	if t ~= lastGravText then
+		lastGravText = t
+		gravLabel.Text = t
+	end
+end
+
+local function gravityButton(x, file, fallbackText, color, dir)
+	local id = loadAsset(file)
+	local b = Instance.new("ImageButton")
+	b.Size = UDim2.fromOffset(64, 64)
+	b.Position = UDim2.new(1, x, 0.5, -34)
+	b.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+	b.BackgroundTransparency = 0.4
+	b.Image = id or ""
+	b.Parent = sg
+	if not id then
+		local t = Instance.new("TextLabel")
+		t.Size = UDim2.fromScale(1, 1)
+		t.BackgroundTransparency = 1
+		t.Text = fallbackText
+		t.TextColor3 = color
+		t.TextSize = 22
+		t.Parent = b
+	end
+	b.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			holdDir = dir
+		end
+	end)
+	b.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			if holdDir == dir then holdDir = 0 end
+		end
+	end)
+	return b
+end
+
+-- blue arrow = lower gravity, orange arrow = higher gravity
+local lowerBtn = gravityButton(-150, GUIDE_FACING, "v", Color3.fromRGB(60, 120, 255), -1)
+local raiseBtn = gravityButton(-76, GUIDE_STAND, "^", Color3.fromRGB(255, 120, 30), 1)
+
+local resetBtn = Instance.new("TextButton")
+resetBtn.Size = UDim2.fromOffset(140, 26)
+resetBtn.Position = UDim2.new(1, -150, 0.5, 36)
+resetBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+resetBtn.TextColor3 = Color3.new(1, 1, 1)
+resetBtn.TextSize = 13
+resetBtn.Text = "Reset gravity"
+resetBtn.Parent = sg
+resetBtn.MouseButton1Click:Connect(resetGravity)
+
+local lastUiVis = nil
+setGravityUiVisible = function(v)
+	if v == lastUiVis then return end
+	lastUiVis = v
+	lowerBtn.Visible, raiseBtn.Visible, resetBtn.Visible, gravLabel.Visible = v, v, v, v
+end
+setGravityUiVisible(false)
+if not MINI_ENABLED then miniBtn.Visible = false end
+setGravityText()
+
 if getgenv then
 	getgenv().PaperCharCleanup = function()
-		stop()
+		pcall(stopPaper)
+		pcall(function() setMiniMode("off") end)
+		pcall(resetGravity)
+		mainConn:Disconnect()
+		jumpConn:Disconnect()
 		charConn:Disconnect()
 		sg:Destroy()
 	end
