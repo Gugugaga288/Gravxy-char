@@ -1,31 +1,36 @@
 --[[ PAPER CHARACTER (client sided)
 Tap the small "Paper" button on screen to turn it on/off.
-Turn it off and on again to switch the run animation (alternate > old > new).
+Turn it off and on again to switch the run animation (old <-> new).
 Images are downloaded automatically the first time (see BASE_URL below).
 ]]
 
 --========================= TWEAKS (change these) =========================
--- Arrows on the ground (they show where your real avatar is, since the PNG faces you)
-local SHOW_STAND_ARROW  = true   -- orange arrow: the spot your avatar is standing
-local SHOW_FACING_ARROW = true   -- blue arrow: the direction your avatar is facing
-local ARROW_SIZE        = 2.5    -- size of both arrows (studs)
-local FACING_ARROW_DIST = 2.5    -- how far in front of you the blue arrow sits
-local FACING_ARROW_ROT  = 0      -- if the blue arrow points the wrong way, try 90, 180 or 270
+-- Floating arrows (they show where your real avatar is, since the PNG faces you)
+local SHOW_STAND_ARROW   = true  -- orange arrow under you: where your avatar really is
+local SHOW_FACING_ARROW  = true  -- blue arrow in front of you: the direction your avatar faces
+local ARROW_SIZE         = 1.5   -- size of both arrows (studs)
+local STAND_ARROW_HEIGHT = 0.8   -- how high the orange arrow floats above the ground under you
+local FACING_ARROW_DIST  = 3     -- how far in front of you the blue arrow floats
+local FACING_ARROW_HEIGHT = 1    -- how high the blue arrow floats (above your middle)
+local ARROW_FOLLOW_SPEED = 12    -- how quickly the blue arrow catches up (lower = lazier)
+local AFTERIMAGES        = true  -- blue arrow leaves fading copies when you move
+local AFTERIMAGE_RATE    = 0.05  -- seconds between copies
+local AFTERIMAGE_LIFE    = 0.35  -- how long a copy takes to fade
 
 -- Bounce
-local WALK_BOUNCE        = true  -- bounce while walking
+local WALK_BOUNCE        = false  -- bounce while walking
 local WALK_BOUNCE_HEIGHT = 0.7
-local RUN_BOUNCE         = true  -- hop on every run frame
+local RUN_BOUNCE         = false  -- hop on every run frame
 local RUN_BOUNCE_HEIGHT  = 0.8   -- hop height on the left / right frames
 local RUN_BOUNCE_MID     = 0.3   -- hop height on the middle frames (smaller)
 
--- Run animation the FIRST time you turn Paper on: "old", "new" or "alternate" (old cycle, then new cycle, repeat)
--- Every time you turn Paper off and on again it moves to the next one so you can compare.
-local RUN_STYLE = "alternate"
+-- Run animation the FIRST time you turn Paper on: "old" or "new"
+-- Every time you turn Paper off and on again it switches to the other one so you can compare.
+local RUN_STYLE = "old"
 
 -- Other
 local RUN_SPEED = 12      -- moving faster than this uses the run frames
-local SIZE      = 6       -- how big the sprite is in studs
+local SIZE      = 7       -- how big the sprite is in studs
 local FLIP      = true    -- mirror the image when moving left (false if it looks wrong)
 --=========================================================================
 
@@ -104,6 +109,7 @@ end
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local lp = Players.LocalPlayer
 
 -- cleanup if you run the script twice
@@ -225,8 +231,8 @@ local function stop()
 	showChar()
 end
 
--- a flat arrow lying on the ground (local only)
-local function makeGuide(file, rot)
+-- a floating arrow that always faces the camera (local only)
+local function makeGuide(file)
 	local id = loadAsset(file)
 	if not id then return nil end
 	local p = Instance.new("Part")
@@ -236,22 +242,29 @@ local function makeGuide(file, rot)
 	p.CanTouch = false
 	p.CastShadow = false
 	p.Transparency = 1
-	p.Size = Vector3.new(ARROW_SIZE, 0.05, ARROW_SIZE)
+	p.Size = Vector3.new(0.2, 0.2, 0.2)
 	p.Parent = guideFolder
-	local sg = Instance.new("SurfaceGui")
-	sg.Face = Enum.NormalId.Top
-	sg.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
-	sg.CanvasSize = Vector2.new(256, 256)
-	sg.LightInfluence = 0
-	sg.AlwaysOnTop = false
-	sg.Parent = p
+	local bb = Instance.new("BillboardGui")
+	bb.Size = UDim2.new(ARROW_SIZE, 0, ARROW_SIZE, 0)
+	bb.AlwaysOnTop = false
+	bb.LightInfluence = 0
+	bb.Adornee = p
+	bb.Parent = p
 	local il = Instance.new("ImageLabel")
 	il.BackgroundTransparency = 1
 	il.Size = UDim2.fromScale(1, 1)
 	il.Image = id
-	il.Rotation = rot or 0
-	il.Parent = sg
-	return p
+	il.Parent = bb
+	return p, il
+end
+
+local function spawnGhost(file, pos)
+	local p, il = makeGuide(file)
+	if not p then return end
+	p.Position = pos
+	il.ImageTransparency = 0.4
+	TweenService:Create(il, TweenInfo.new(AFTERIMAGE_LIFE), {ImageTransparency = 1}):Play()
+	task.delay(AFTERIMAGE_LIFE, function() p:Destroy() end)
 end
 
 local function start()
@@ -277,15 +290,14 @@ local function start()
 	sprite.StudsOffset = Vector3.new(0, centerY, 0)
 	sprite.Parent = root
 
-	-- ground arrows
+	-- floating arrows
 	guideFolder = Instance.new("Folder")
 	guideFolder.Name = "PaperGuides"
 	guideFolder.Parent = workspace
-	local standPart = SHOW_STAND_ARROW and makeGuide(GUIDE_STAND, 0) or nil
-	local facingPart = SHOW_FACING_ARROW and makeGuide(GUIDE_FACING, FACING_ARROW_ROT) or nil
-	local rayParams = RaycastParams.new()
-	rayParams.FilterType = Enum.RaycastFilterType.Exclude
-	rayParams.FilterDescendantsInstances = {char, guideFolder}
+	local standPart = SHOW_STAND_ARROW and makeGuide(GUIDE_STAND) or nil
+	local facingPart = SHOW_FACING_ARROW and makeGuide(GUIDE_FACING) or nil
+	local facingPos = nil
+	local ghostTimer = 0
 
 	-- one image label per frame, all loaded at once; we only change which one is
 	-- visible (no image swapping = no blank flashing)
@@ -377,20 +389,25 @@ local function start()
 		end
 		sprite.StudsOffset = Vector3.new(0, centerY + hop, 0)
 
-		-- ground arrows (stay on the real ground, they don't hop)
+		-- floating arrows
 		if standPart or facingPart then
-			local hit = workspace:Raycast(root.Position, Vector3.new(0, -300, 0), rayParams)
-			local gy = hit and (hit.Position.Y + 0.06) or (root.Position.Y - ground + 0.06)
-			local base = Vector3.new(root.Position.X, gy, root.Position.Z)
 			local look = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
 			if look.Magnitude < 0.01 then look = Vector3.new(0, 0, -1) end
 			look = look.Unit
 			if standPart then
-				standPart.CFrame = CFrame.lookAt(base, base + look)
+				standPart.Position = root.Position + Vector3.new(0, -ground + STAND_ARROW_HEIGHT, 0)
 			end
 			if facingPart then
-				local pos = base + look * FACING_ARROW_DIST
-				facingPart.CFrame = CFrame.lookAt(pos, pos + look)
+				local target = root.Position + look * FACING_ARROW_DIST + Vector3.new(0, FACING_ARROW_HEIGHT, 0)
+				if not facingPos then facingPos = target end
+				-- glide toward the target so it trails behind when you move
+				facingPos = facingPos:Lerp(target, 1 - math.exp(-dt * ARROW_FOLLOW_SPEED))
+				facingPart.Position = facingPos
+				ghostTimer += dt
+				if AFTERIMAGES and flat > 1 and ghostTimer >= AFTERIMAGE_RATE then
+					ghostTimer = 0
+					spawnGhost(GUIDE_FACING, facingPos)
+				end
 			end
 		end
 	end))
@@ -454,8 +471,8 @@ setStatus = function(t)
 	end
 end
 
--- turning Paper on again switches to the next run style: alternate -> old -> new
-local styles = {"alternate", "old", "new"}
+-- turning Paper on again switches to the other run style: old <-> new
+local styles = {"old", "new"}
 local firstOn = true
 btn.MouseButton1Click:Connect(function()
 	if enabled then
