@@ -25,7 +25,7 @@ local ANIMS = {
 	run   = {frames = {PREFIX .. "run_left.png", TYPO .. "left_mid.png", PREFIX .. "mid.png", PREFIX .. "right.png", PREFIX .. "mid.png"}, times = {0.14, 0.12, 0.2, 0.14, 0.2}, fallback = "walk"},
 	jump  = {intro = {frames = {TYPO .. "jumpwind_1.png", PREFIX .. "jumpwind_2.png"}, times = {0.08, 0.08}},
 			 frames = {PREFIX .. "jump1.png", PREFIX .. "jump2.png"}, times = {0.12, 0.12}, fallback = "idle"},
-	fall  = {frames = {PREFIX .. "fall_1.png"}, times = {1}, fallback = "idle"},
+	fall  = {frames = {PREFIX .. "fall1.png", PREFIX .. "fall2.png"}, times = {0.15, 0.15}, fallback = "idle"},
 	climb = {frames = {PREFIX .. "climb_1.png", PREFIX .. "climb_2.png"}, times = {0.2, 0.2}, fallback = "idle"},
 	swim  = {frames = {PREFIX .. "swim_1.png", PREFIX .. "swim_2.png"},   times = {0.25, 0.25}, fallback = "idle"},
 }
